@@ -15,9 +15,11 @@ use super::tables::*;
 /// 页签数量。
 const TAB_COUNT: u8 = 3;
 /// 页签栏顶边。
-const TAB_BAR_Y: i16 = 18;
-/// 内容区顶边。
-const CONTENT_Y: i16 = 36;
+const TAB_BAR_Y: i16 = 16;
+/// 内容区顶边：页签栏 16 px + 指示条 2 px，再留 4 px 懈。
+const CONTENT_Y: i16 = 40;
+/// 定时器页的行距（像素），比字形矮 1 px——页签与页脚之间只剩 60 px，四行 16 px 放不下。
+const ROW_HEIGHT: i16 = 15;
 /// 定时器周期（毫秒）。
 const TICK_MS: u32 = 250;
 /// 波形采样点数：加两个底角正好 30 个顶点，落在多边形填充的上限之内。
@@ -157,7 +159,7 @@ impl CustomPageHandler for RuntimePage {
 
         let title = PHRASE_RUNTIME_TITLE.pick(current);
         let title_x = (width - frame.text_width(title) as i16) / 2;
-        frame.draw_text(title_x + x_offset, 1, title);
+        frame.draw_text(title_x + x_offset, 0, title);
         let titles = [
             PHRASE_TAB_GRAPH.pick(current),
             PHRASE_TAB_MATH.pick(current),
@@ -187,8 +189,8 @@ impl CustomPageHandler for RuntimePage {
             _ => draw_graph(frame, x_offset, state.entered_at, now),
         }
 
-        frame.draw_hline(4 + x_offset, height - 20, (width - 8) as u16);
-        frame.draw_text(4 + x_offset, height - 18, PHRASE_FOOTER.pick(current));
+        frame.draw_hline(4 + x_offset, height - 18, (width - 8) as u16);
+        frame.draw_text(4 + x_offset, height - 16, PHRASE_FOOTER.pick(current));
         frame.reset_clip();
         self.state.set(state);
     }
@@ -234,7 +236,7 @@ fn draw_math(frame: &mut Frame<'_>, x_offset: i16, angle_q8: i32, current: Local
     let label = PHRASE_ANGLE.pick(current);
     let label_width = frame.text_width(label) as i16;
     let number_width = frame.text_width(number) as i16;
-    let line_y = CONTENT_Y + 46;
+    let line_y = CONTENT_Y + 44;
     let start = cx - (label_width + number_width + 4) / 2;
     frame.draw_text(start, line_y, label);
     frame.draw_text(start + label_width + 4, line_y, number);
@@ -252,15 +254,14 @@ fn draw_timer(
 ) {
     let mut buffer = [0u8; 20];
     let left = 6 + x_offset;
-    // 四行都压 16 px 间距，最后一行的字底要落在底部分割线之上，所以从内容区顶边往上挪 2 px。
-    let mut y = CONTENT_Y - 2;
+    let mut y = CONTENT_Y;
 
     let count = format_u32(ticks, "", &mut buffer);
     draw_line(frame, left, y, PHRASE_TICKS.pick(current), count);
-    y += 16;
+    y += ROW_HEIGHT;
     let average = format_u32(average_us, "us", &mut buffer);
     draw_line(frame, left, y, PHRASE_AVERAGE.pick(current), average);
-    y += 16;
+    y += ROW_HEIGHT;
     draw_line(
         frame,
         left,
@@ -268,7 +269,7 @@ fn draw_timer(
         PHRASE_SWITCH.pick(current),
         state_text(switch_state, current),
     );
-    y += 16;
+    y += ROW_HEIGHT;
     draw_line(
         frame,
         left,

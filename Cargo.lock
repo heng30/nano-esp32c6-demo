@@ -4490,9 +4490,9 @@ checksum = "e2db585e1d738fc771bf08a151420d3ed193d9d895a36df7f6f8a9456b911ddc"
 
 [[package]]
 name = "kk-ui-rs"
-version = "0.5.0"
+version = "0.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f8b06002b77df61ce0c75e7fba2205a6e5da322ea8f6af4ba587db8e7fd2ef2e"
+checksum = "bf291b08efb1915687e410f25ae2ed27cd331fa67712670c373af6880e1041a1"
 dependencies = [
  "encoding_rs",
 ]
@@ -7071,6 +7071,21 @@ dependencies = [
  "esp-bootloader-esp-idf",
  "esp-hal",
  "esp-rtos",
+ "kk-ui-rs",
+ "panic-rtt-target",
+ "rtt-target",
+ "ssd1306",
+ "static_cell",
+]
+
+[[package]]
+name = "ssd1306-oled-spi-kkui-music"
+version = "0.1.0"
+dependencies = [
+ "defmt 1.2.0",
+ "embedded-hal-bus",
+ "esp-bootloader-esp-idf",
+ "esp-hal",
  "kk-ui-rs",
  "panic-rtt-target",
  "rtt-target",

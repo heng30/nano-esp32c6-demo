@@ -17,10 +17,10 @@ use super::tables::*;
 const TAB_COUNT: u8 = 3;
 /// 页签栏顶边。
 const TAB_BAR_Y: i16 = 0;
-/// 内容区顶边：页签栏 16 px + 指示条 2 px。
-const CONTENT_Y: i16 = 16;
-/// 行距（像素），与字形高度一致。
-const ROW_HEIGHT: i16 = 16;
+/// 内容区顶边：页签文字 16 px + 指示条 2 px，再留 2 px 懈。
+const CONTENT_Y: i16 = 20;
+/// 行距（像素）：指示条到画布底只剩 44 px，三行 16 px 放不下，行间重叠 1 px、末行底部 2 px 出画布（落在字形空白上）。
+const ROW_HEIGHT: i16 = 15;
 /// 定时器周期（毫秒）。
 const TICK_MS: u32 = 250;
 /// 波形采样点数：加两个底角正好 30 个顶点，落在多边形填充的上限之内。
@@ -193,7 +193,7 @@ impl CustomPageHandler for RuntimePage {
 /// 「图形」页：用扫描线多边形填充正弦面积图。
 fn draw_graph(frame: &mut Frame<'_>, x_offset: i16, entered_at: u32, now: u32) {
     let width = frame.width();
-    let baseline = CONTENT_Y + 44;
+    let baseline = CONTENT_Y + 42;
     let amplitude = 30;
     let phase_q8 = ((now.wrapping_sub(entered_at) / 20) % 360) as i32 * 256;
     let left = 4 + x_offset;
@@ -216,8 +216,8 @@ fn draw_graph(frame: &mut Frame<'_>, x_offset: i16, entered_at: u32, now: u32) {
 /// 「数学」页：画圆与指针，再用反正切反算角度，验证三角与反三角互逆。
 fn draw_math(frame: &mut Frame<'_>, x_offset: i16, angle_q8: i32, current: Locale) {
     let cx = frame.width() / 2 + x_offset;
-    let cy = CONTENT_Y + 16;
-    let radius = 14;
+    let cy = CONTENT_Y + 13;
+    let radius = 12;
     frame.draw_circle(cx, cy, radius as u16);
     let dx = (cos_q12(angle_q8) * radius / 4096) as i16;
     let dy = (sin_q12(angle_q8) * radius / 4096) as i16;
@@ -230,7 +230,7 @@ fn draw_math(frame: &mut Frame<'_>, x_offset: i16, angle_q8: i32, current: Local
     let label = PHRASE_ANGLE.pick(current);
     let label_width = frame.text_width(label) as i16;
     let number_width = frame.text_width(number) as i16;
-    let line_y = CONTENT_Y + 32;
+    let line_y = CONTENT_Y + 27;
     let start = cx - (label_width + number_width + 4) / 2;
     frame.draw_text(start, line_y, label);
     frame.draw_text(start + label_width + 4, line_y, number);
