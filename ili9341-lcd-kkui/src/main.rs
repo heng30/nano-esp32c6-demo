@@ -1,4 +1,4 @@
-//! 在 ILI9341 上跑 KK_UI 标准 Demo：160×120 的 1 bit 画布按 2 倍放大铺满整屏。
+//! 在 ILI9341 上跑 KK_UI 0.5 标准 Demo：160×120 的 1 bit 画布按 2 倍放大铺满整屏。
 //!
 //! 板上只有一个 BOOT 键（GPIO9）：短按当「确定」，按住超过 [`LONG_PRESS_MS`] 当
 //! 「向下」；另外定时注入一串自动演示按键，没人操作时界面也会自己走一遍。
@@ -17,7 +17,7 @@ use esp_hal::{
     gpio::{Input, InputConfig, Level, Output, OutputConfig, Pull},
     time::Instant,
 };
-use kk_ui::{Frame, Input as UiInput, KEY_DOWN, KEY_OK, KkUi};
+use kk_ui::{Frame, Input as UiInput, KEY_DOWN, KEY_OK, KkUi, Stage};
 use panic_rtt_target as _;
 use static_cell::StaticCell;
 
@@ -46,28 +46,36 @@ const STUCK_MS: u32 = 15_000;
 static FRAME_BUFFER: StaticCell<[u8; Frame::buffer_len(CANVAS_WIDTH, CANVAS_HEIGHT)]> =
     StaticCell::new();
 
-/// 把一次按键展开成持续 [`KEY_HOLD_MS`] 的电平。
+/// 把一次按键展开成持续 [`KEY_HOLD_MS`] 的电平；编码器增量是一次性事件，只在这一拍送出。
 struct KeyInjector {
     keys: u8,
+    encoder: i16,
     until: u32,
 }
 
 impl KeyInjector {
     const fn new() -> Self {
-        Self { keys: 0, until: 0 }
+        Self {
+            keys: 0,
+            encoder: 0,
+            until: 0,
+        }
     }
 
-    fn pulse(&mut self, now: u32, keys: u8) {
+    fn pulse(&mut self, now: u32, keys: u8, encoder: i16) {
         self.keys = keys;
+        self.encoder = encoder;
         self.until = now.wrapping_add(KEY_HOLD_MS);
     }
 
-    fn keys(&self, now: u32) -> u8 {
-        if self.keys != 0 && (now.wrapping_sub(self.until) as i32) < 0 {
-            self.keys
-        } else {
-            0
-        }
+    fn input(&mut self, now: u32) -> UiInput {
+        let held = self.keys != 0 && (now.wrapping_sub(self.until) as i32) < 0;
+        let input = UiInput {
+            keys: if held { self.keys } else { 0 },
+            encoder_delta: if held { self.encoder } else { 0 },
+        };
+        self.encoder = 0;
+        input
     }
 }
 
@@ -110,12 +118,12 @@ impl Button {
             }
             (Some(start), true) if !self.long_sent && now.wrapping_sub(start) >= LONG_PRESS_MS => {
                 self.long_sent = true;
-                injector.pulse(now, KEY_DOWN);
+                injector.pulse(now, KEY_DOWN, 0);
             }
             (Some(_), false) => {
                 self.pressed_at = None;
                 if !self.long_sent {
-                    injector.pulse(now, KEY_OK);
+                    injector.pulse(now, KEY_OK, 0);
                 }
             }
             _ => {}
@@ -208,26 +216,29 @@ async fn main(_spawner: Spawner) -> ! {
 
         if now.wrapping_sub(next_autoplay) as i32 >= 0 {
             next_autoplay = now.wrapping_add(AUTOPLAY_INTERVAL_MS);
-            let key = autoplay.next_key(&ui);
+            let (keys, encoder) = autoplay.next_key(&ui);
             info!(
-                "autoplay page={} sel={} dialog={} key={}",
+                "autoplay page={} sel={} dialog={} keys={} enc={}",
                 page_slot(ui.current_page()),
                 ui.selected_index(),
                 ui.dialog_open(),
-                key
+                keys,
+                encoder
             );
-            injector.pulse(now, key);
+            injector.pulse(now, keys, encoder);
         }
         let down = button.update(now, boot.is_low());
         button.poll(now, down, &mut injector);
-        let input = UiInput {
-            keys: injector.keys(now),
-            encoder_delta: 0,
-        };
+        let input = injector.input(now);
 
+        // 库不持有时钟：这一拍的耗时由应用测好再喂进统计，「运行时」页才有数字看。
+        let started = Instant::now();
         ui.update(now, input);
         app::update(&mut ui, now);
         app::process_events(&mut ui);
+        let micros = started.elapsed().as_micros().min(u32::MAX as u64) as u32;
+        ui.record_stage(Stage::Update, micros);
+        ui.record_frame(micros);
 
         let state = (
             page_slot(ui.current_page()),

@@ -42,13 +42,13 @@ nanoESP32-C6（MuseLab v1.0），模组为 `ESP32-C6-WROOM-1-N16`（芯片 rev v
 | `ili9341-lcd-lvgl/` | 同一块屏跑 `lvgl 9.6`（`lvgl-rust` 安全包装）：`lv_image` 旋转唱片 + `lv_line` 唱臂 + `lv_bar` 进度 + `lv_label` 滚动歌词，需要交叉 C 工具链（`nix-shell`） | [链接](ili9341-lcd-lvgl/README.md) |
 | `ili9341-lcd-secondary-screen/` | 同一块屏当桌面副屏：串口或 WiFi（板子作 TCP 服务端，两者可同时）收上位机推来的 320×240 帧，只重画变化的 16×16 块 | [链接](ili9341-lcd-secondary-screen/README.md) |
 | `ili9341-lcd-video-player/` | 无声视频播放器：AVI（MJPEG，320×240 原片内嵌）循环播到同一块屏，`zune-jpeg` 软解后就地压成 RGB565，复用 `ili9341-lcd` 的并口驱动，实测 8 fps | [链接](ili9341-lcd-video-player/README.md) |
-| `ssd1306-oled-spi-kkui/` | 0.96 寸 SSD1306 128×64 OLED（SPI，5 根 GPIO）上跑 `kk-ui-rs` 的模拟例子：画布就是屏的 GDDRAM，整帧一次递交，手写屏驱动 | [链接](ssd1306-oled-spi-kkui/README.md) |
+| `ssd1306-oled-spi-kkui/` | 0.96 寸 SSD1306 128×64 OLED（SPI，5 根 GPIO）上跑 `kk-ui-rs 0.5` 的模拟例子：画布就是屏的 GDDRAM，整帧一次递交，12 个页面含动图/图标/控件/运行时四个自绘页 | [链接](ssd1306-oled-spi-kkui/README.md) |
 | `qapass-1602a-lcd/` | 1602A 字符屏，HD44780 4 位并行 | [链接](qapass-1602a-lcd/README.md) |
 | `ble-server/` | BLE GATT server，`trouble-host` + `esp-radio`，二进制名 `server` | 无需外设 |
 | `bilibili-follower/` | WiFi STA + 手写 HTTPS（`embedded-tls`），每分钟打印 B 站某 UP 主的粉丝数 | [链接](bilibili-follower/README.md) |
 | `ble-led/` | BLE 控制的板载 RGB 灯：手机写 `on`/`off`，`trouble-host` + `esp-hal-smartled` | [链接](ble-led/README.md) |
 | `minio-rs/` | Minino OS 的 Rust 移植：BOOT 键菜单（Portal / wardriving / 802.15.4）、SSD1306 菜单、microSD 落盘、NV 持久化；WiFi 与 802.15.4 是两种不能同固件的形态 | [链接](minio-rs/README.md) |
-| `kk-ui-rs/` | KK_UI（单色菜单 UI）的 Rust 移植库（只依赖 `core`，画布尺寸由应用给定）：页式 1 bit 画布、首页/菜单/信息页/自绘页、编辑器与弹窗；`ili9341-lcd-kkui/` 把原版标准 Demo 跑在 ILI9341 上 | 主机上 `cd kk-ui-rs && cargo run --example sim --features sim` 直接看效果（eframe 窗口 + 截图）；[说明](kk-ui-rs/README.md) |
+| `kk-ui-rs`（crates.io） | KK_UI（单色菜单 UI）的 Rust 移植库（只依赖 `core`，画布尺寸由应用给定）：页式 1 bit 画布、首页/菜单/信息页/自绘页、编辑器与弹窗；被 `ili9341-lcd-kkui/`（160×120 原样）与 `ssd1306-oled-spi-kkui/`（128×64 重排）引用 | 版本与特性登记在根 `Cargo.toml`（`cjk-fonts` + `anim-icons`）；库源码不在本仓 |
 | `openc6-bios-rs/` | OpenC6 BIOS 微内核（从上游 ESP-IDF C 项目移植）：U-Mode PMP 沙箱 + `ecall`、日志式环形 flash 文件系统、Micro UNIX Shell、Wi-Fi AP/STA + BIOS Setup Web UI、PXE/OTA | [链接](openc6-bios-rs/README.md) |
 
 `secondary-screen-desktop/` 与 `lib/` 里的 `screen-capture`、`screen-capture-wayland-wlr` 是**宿主机** crate（Wayland 抓屏 + 命令行上位机），

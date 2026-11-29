@@ -1,7 +1,8 @@
-//! 把 kk-ui-rs 的模拟例子（`examples/sim`）移植到 SSD1306 128×64 OLED 上。
+//! 把 kk-ui-rs 0.5 的模拟例子（`examples/sim`）移植到 SSD1306 128×64 OLED 上。
 //!
 //! 画布就是屏的 GDDRAM：128×64 的 1 bit 帧缓冲整块递交，不放大也不转换位序。
-//! 输入是外接的三个按键（上 / 下 / 确认），内部上拉、按下为低。
+//! 输入是外接的三个按键（上 / 下 / 确认），内部上拉、按下为低；设置项的「模拟 flash」
+//! 就是内存里的几张定长表，断电不保留（关于页如实写「断电保留：否」）。
 
 #![no_std]
 #![no_main]
@@ -18,7 +19,7 @@ use esp_hal::{
     spi::master::{Config as SpiConfig, Spi},
     time::{Instant, Rate},
 };
-use kk_ui::{Frame, Input as UiInput, KEY_DOWN, KEY_OK, KEY_UP, KkUi};
+use kk_ui::{Frame, Input as UiInput, KEY_DOWN, KEY_OK, KEY_UP, KkUi, Stage};
 use panic_rtt_target as _;
 use static_cell::StaticCell;
 
@@ -163,6 +164,8 @@ async fn main(_spawner: Spawner) -> ! {
     loop {
         let now = Instant::now().duration_since_epoch().as_millis() as u32;
 
+        // 库不持有时钟：这一拍的耗时由应用测好再喂进统计，「运行时」页才有数字看。
+        let started = Instant::now();
         ui.update(
             now,
             UiInput {
@@ -172,6 +175,9 @@ async fn main(_spawner: Spawner) -> ! {
         );
         app::update(&mut ui, now);
         app::process_events(&mut ui);
+        let micros = started.elapsed().as_micros().min(u32::MAX as u64) as u32;
+        ui.record_stage(Stage::Update, micros);
+        ui.record_frame(micros);
 
         if ui.take_frame_ready() {
             let started = Instant::now();

@@ -1,7 +1,7 @@
 //! 波形自绘页：相位滚动的折线、进度条与帧率统计。
 
 use kk_ui::{
-    CustomPageHandler, DrawMode, Frame, InputAction, InputEvent, PageRoute, Runtime, Shared,
+    CustomPageHandler, Frame, InputAction, InputEvent, PageRoute, Runtime, Shared,
     draw_progress_bar,
 };
 
@@ -80,7 +80,7 @@ impl CustomPageHandler for Wave {
     fn on_input(&self, ui: &mut Runtime, _page: &'static PageRoute, event: InputEvent) {
         let mut state = self.state.get();
         match event.action {
-            InputAction::Ok => {
+            InputAction::Ok | InputAction::Back => {
                 ui.custom_request_close();
             }
             InputAction::Up => {
@@ -144,19 +144,18 @@ impl CustomPageHandler for Wave {
         let frame: &mut Frame<'_> = ui.frame_mut();
         let (width, height) = (frame.width(), frame.height());
         frame.set_clip(clip_x, 0, clip_width, height as u16);
-        frame.draw_text(4 + x_offset, 1, "波形");
-        frame.draw_text(width - 68 + x_offset, 1, "FPS:");
+        // 128×64 只有四行：标题与 FPS 共用第 0 行，波形占中间两行，进度文本与进度条占最后两行。
+        frame.draw_text(2 + x_offset, 0, PHRASE_TITLE_WAVE.get());
         FPS_TEXT.with(|text| {
-            frame.draw_text(width - 36 + x_offset, 1, text);
+            let label = "FPS:";
+            let label_width = frame.text_width(label) as i16;
+            let value_width = frame.text_width(text) as i16;
+            let x = width - 2 - label_width - 4 - value_width;
+            frame.draw_text(x + x_offset, 0, label);
+            frame.draw_text(x + label_width + 4 + x_offset, 0, text);
         });
-        frame.draw_line(width - 11 + x_offset, 5, width - 5 + x_offset, 11);
-        frame.draw_line(width - 5 + x_offset, 5, width - 11 + x_offset, 11);
-        frame.set_draw_mode(DrawMode::Xor);
-        frame.set_draw_mode(DrawMode::Xor);
-        frame.draw_rbox(width - 15 + x_offset, 1, 14, 14, 3);
-        frame.set_draw_mode(DrawMode::Set);
         let wave: [i16; 16] = [0, -3, -7, -11, -7, -3, 0, 3, 7, 11, 7, 3, 0, -2, -1, 0];
-        let base = height / 2;
+        let base = height / 2 - 8;
         let mut previous_y = base;
         for x in 0..width {
             let index = (x as usize + state.phase as usize) & 15;
@@ -167,13 +166,13 @@ impl CustomPageHandler for Wave {
             previous_y = y;
         }
         PROGRESS_TEXT.with(|text| {
-            frame.draw_text(10 + x_offset, height - 32, text);
+            frame.draw_text(2 + x_offset, height - 32, text);
         });
         draw_progress_bar(
             frame,
-            10 + x_offset,
+            2 + x_offset,
             height - 16,
-            (width - 20) as u16,
+            (width - 4) as u16,
             8,
             state.progress,
             100,

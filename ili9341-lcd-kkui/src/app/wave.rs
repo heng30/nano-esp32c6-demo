@@ -1,7 +1,7 @@
 //! 波形自绘页：相位滚动的折线、进度条与帧率统计。
 
 use kk_ui::{
-    CustomPageHandler, DrawMode, Frame, InputAction, InputEvent, PageRoute, Runtime, Shared,
+    CustomPageHandler, Frame, InputAction, InputEvent, PageRoute, Runtime, Shared,
     draw_progress_bar,
 };
 
@@ -80,7 +80,7 @@ impl CustomPageHandler for Wave {
     fn on_input(&self, ui: &mut Runtime, _page: &'static PageRoute, event: InputEvent) {
         let mut state = self.state.get();
         match event.action {
-            InputAction::Ok => {
+            InputAction::Ok | InputAction::Back => {
                 ui.custom_request_close();
             }
             InputAction::Up => {
@@ -144,17 +144,18 @@ impl CustomPageHandler for Wave {
         let frame: &mut Frame<'_> = ui.frame_mut();
         let (width, height) = (frame.width(), frame.height());
         frame.set_clip(clip_x, 0, clip_width, height as u16);
-        frame.draw_text(4 + x_offset, 1, "波形");
-        frame.draw_text(width - 68 + x_offset, 1, "FPS:");
+        let title = PHRASE_TITLE_WAVE.get();
+        let title_x = (width - frame.text_width(title) as i16) / 2;
+        frame.draw_text(title_x + x_offset, 1, title);
+        // 标题占满中间，FPS 读数挪到最下面一行靠右。
         FPS_TEXT.with(|text| {
-            frame.draw_text(width - 36 + x_offset, 1, text);
+            let label = "FPS:";
+            let label_width = frame.text_width(label) as i16;
+            let value_width = frame.text_width(text) as i16;
+            let x = width - 8 - label_width - 4 - value_width;
+            frame.draw_text(x + x_offset, height - 32, label);
+            frame.draw_text(x + label_width + 4 + x_offset, height - 32, text);
         });
-        frame.draw_line(width - 11 + x_offset, 5, width - 5 + x_offset, 11);
-        frame.draw_line(width - 5 + x_offset, 5, width - 11 + x_offset, 11);
-        frame.set_draw_mode(DrawMode::Xor);
-        frame.set_draw_mode(DrawMode::Xor);
-        frame.draw_rbox(width - 15 + x_offset, 1, 14, 14, 3);
-        frame.set_draw_mode(DrawMode::Set);
         let wave: [i16; 16] = [0, -3, -7, -11, -7, -3, 0, 3, 7, 11, 7, 3, 0, -2, -1, 0];
         let base = height / 2;
         let mut previous_y = base;
