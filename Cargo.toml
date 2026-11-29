@@ -23,6 +23,7 @@ members = [
   "ili9341-lcd-secondary-screen",
   "ssd1306-oled-spi-kkui",
   "ssd1306-oled-spi-kkui-music",
+  "ssd1306-oled-spi-kkui-fractal",
   "ssd1306-oled-spi-mirui",
   "secondary-screen-desktop",
 ]
