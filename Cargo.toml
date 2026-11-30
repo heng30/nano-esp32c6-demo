@@ -12,6 +12,7 @@ members = [
   "ble-server",
   "ble-led",
   "qapass-1602a-lcd",
+  "step-motor-28byj-48",
   "openc6-bios-rs",
   "minio-rs",
   "minio-rs/core",
