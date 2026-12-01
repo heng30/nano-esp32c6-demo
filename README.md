@@ -46,6 +46,7 @@ nanoESP32-C6（MuseLab v1.0），模组为 `ESP32-C6-WROOM-1-N16`（芯片 rev v
 | `ssd1306-oled-spi-kkui/` | 0.96 寸 SSD1306 128×64 OLED（SPI，5 根 GPIO）上跑 `kk-ui-rs 0.5` 的模拟例子：画布就是屏的 GDDRAM，整帧一次递交，12 个页面含动图/图标/控件/运行时四个自绘页 | [链接](ssd1306-oled-spi-kkui/README.md) |
 | `ssd1306-oled-spi-kkui-music/` | 同一块屏用 `kk-ui-rs 0.5` 画音乐播放器：左边自绘转盘（纹路环 + 33⅓ rpm 标记线 + 唱臂唱针），右边曲名 / 进度条 / 两句歌词（当前句反白）；无按键，36 秒循环 | [链接](ssd1306-oled-spi-kkui-music/README.md) |
 | `ssd1306-oled-spi-kkui-fractal/` | 同一块屏用 `kk-ui-rs 0.5` 跑曼德博集合缩放动画：自绘页逐像素算分形，Q16.16 定点，4×4 Bayer 抖动压成 1 bit，16× 放大往返 96 秒，左上角叠放大倍数 | [链接](ssd1306-oled-spi-kkui-fractal/README.md) |
+| `ssd1306-oled-spi-kkui-folder/` | SSD1306 上的 microSD 文件管理器：文件夹 / 卡信息 / 恢复系统三入口，可新建、删除、看文本（带滚动条）、看 BMP、看文件信息；屏与卡共用 SPI2（SCLK=GPIO20 / MOSI=GPIO21） | [链接](ssd1306-oled-spi-kkui-folder/README.md) |
 | `ssd1306-oled-secondary-screen/` | 同一块屏当桌面副屏：USB CDC / 板载 CH343 的 UART0 / WiFi（板子作 TCP 服务端）三条链路收上位机推来的 128×64 帧（8×4 格），`RGB565 → 1 bit` 用 4×4 Bayer 抖动，逐块刷两页 | [链接](ssd1306-oled-secondary-screen/README.md) |
 | `step-motor-28byj-48/` | 28BYJ-48 步进电机经 ULN2003APG 驱动，每 100ms 一步，半步 8 拍与整步 4 拍轮流，IN1–IN4 = GPIO20–23 | [链接](step-motor-28byj-48/README.md) |
 | `qapass-1602a-lcd/` | 1602A 字符屏，HD44780 4 位并行 | [链接](qapass-1602a-lcd/README.md) |

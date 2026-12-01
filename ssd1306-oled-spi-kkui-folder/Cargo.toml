@@ -1,0 +1,19 @@
+[package]
+name = "ssd1306-oled-spi-kkui-folder"
+version.workspace = true
+edition.workspace = true
+description = "在 SSD1306 128×64 OLED 上用 kk-ui-rs 做 microSD 文件管理器"
+
+[dependencies]
+esp-hal.workspace = true
+esp-rtos.workspace = true
+esp-bootloader-esp-idf.workspace = true
+embassy-executor.workspace = true
+defmt.workspace = true
+rtt-target.workspace = true
+panic-rtt-target.workspace = true
+static_cell.workspace = true
+ssd1306.workspace = true
+embedded-hal.workspace = true
+embedded-sdmmc.workspace = true
+kk-ui-rs.workspace = true

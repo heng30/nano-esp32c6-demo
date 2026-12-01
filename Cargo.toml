@@ -26,6 +26,7 @@ members = [
   "ssd1306-oled-spi-kkui",
   "ssd1306-oled-spi-kkui-music",
   "ssd1306-oled-spi-kkui-fractal",
+  "ssd1306-oled-spi-kkui-folder",
   "ssd1306-oled-spi-mirui",
   "ssd1306-oled-secondary-screen",
   "secondary-screen-desktop",

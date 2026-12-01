@@ -7116,6 +7116,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "ssd1306-oled-spi-kkui-folder"
+version = "0.1.0"
+dependencies = [
+ "defmt 1.2.0",
+ "embassy-executor",
+ "embedded-hal 1.0.0",
+ "embedded-sdmmc",
+ "esp-bootloader-esp-idf",
+ "esp-hal",
+ "esp-rtos",
+ "kk-ui-rs",
+ "panic-rtt-target",
+ "rtt-target",
+ "ssd1306",
+ "static_cell",
+]
+
+[[package]]
 name = "ssd1306-oled-spi-kkui-fractal"
 version = "0.1.0"
 dependencies = [
