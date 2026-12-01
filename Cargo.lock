@@ -4817,6 +4817,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "micro-sd-spi"
+version = "0.1.0"
+dependencies = [
+ "defmt 1.2.0",
+ "embedded-hal-bus",
+ "embedded-sdmmc",
+ "esp-bootloader-esp-idf",
+ "esp-hal",
+ "panic-rtt-target",
+ "rtt-target",
+]
+
+[[package]]
 name = "micromath"
 version = "2.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"

@@ -7,6 +7,7 @@ members = [
   "baike",
   "rainbow",
   "max-98357a-amp",
+  "micro-sd-spi",
   "http-ping",
   "bilibili-follower",
   "ble-server",

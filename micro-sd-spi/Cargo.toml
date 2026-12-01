@@ -1,0 +1,13 @@
+[package]
+name = "micro-sd-spi"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+esp-hal.workspace = true
+esp-bootloader-esp-idf.workspace = true
+defmt.workspace = true
+rtt-target.workspace = true
+panic-rtt-target.workspace = true
+embedded-hal-bus.workspace = true
+embedded-sdmmc.workspace = true
