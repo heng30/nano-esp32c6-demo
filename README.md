@@ -47,6 +47,7 @@ nanoESP32-C6（MuseLab v1.0），模组为 `ESP32-C6-WROOM-1-N16`（芯片 rev v
 | `ssd1306-oled-spi-kkui-music/` | 同一块屏用 `kk-ui-rs 0.5` 画音乐播放器：左边自绘转盘（纹路环 + 33⅓ rpm 标记线 + 唱臂唱针），右边曲名 / 进度条 / 两句歌词（当前句反白）；无按键，36 秒循环 | [链接](ssd1306-oled-spi-kkui-music/README.md) |
 | `ssd1306-oled-spi-kkui-fractal/` | 同一块屏用 `kk-ui-rs 0.5` 跑曼德博集合缩放动画：自绘页逐像素算分形，Q16.16 定点，4×4 Bayer 抖动压成 1 bit，16× 放大往返 96 秒，左上角叠放大倍数 | [链接](ssd1306-oled-spi-kkui-fractal/README.md) |
 | `ssd1306-oled-spi-kkui-folder/` | SSD1306 上的 microSD 文件管理器：文件夹 / 卡信息 / 恢复系统三入口，可新建、删除、看文本（带滚动条）、看 BMP、看文件信息；屏与卡共用 SPI2（SCLK=GPIO20 / MOSI=GPIO21） | [链接](ssd1306-oled-spi-kkui-folder/README.md) |
+| `ssd1306-oled-spi-kkui-mp3/` | SSD1306 上的 MP3 播放器：音乐 / 卡信息 / 设置三入口，列出卡上 `.mp3` 与子目录，选中就解码（`threepm` 定点）并走 I2S 送 MAX98357A；文件系统用 `embedded-sdmmc`（只认 8.3 短名，上位机上传时自动压短名）；屏与卡共用 SPI2（SCLK=GPIO20 / MOSI=GPIO21） | [链接](ssd1306-oled-spi-kkui-mp3/README.md) |
 | `ssd1306-oled-secondary-screen/` | 同一块屏当桌面副屏：USB CDC / 板载 CH343 的 UART0 / WiFi（板子作 TCP 服务端）三条链路收上位机推来的 128×64 帧（8×4 格），`RGB565 → 1 bit` 用 4×4 Bayer 抖动，逐块刷两页 | [链接](ssd1306-oled-secondary-screen/README.md) |
 | `step-motor-28byj-48/` | 28BYJ-48 步进电机经 ULN2003APG 驱动，每 100ms 一步，半步 8 拍与整步 4 拍轮流，IN1–IN4 = GPIO20–23 | [链接](step-motor-28byj-48/README.md) |
 | `qapass-1602a-lcd/` | 1602A 字符屏，HD44780 4 位并行 | [链接](qapass-1602a-lcd/README.md) |
@@ -57,7 +58,7 @@ nanoESP32-C6（MuseLab v1.0），模组为 `ESP32-C6-WROOM-1-N16`（芯片 rev v
 | `kk-ui-rs`（crates.io） | KK_UI（单色菜单 UI）的 Rust 移植库（只依赖 `core`，画布尺寸由应用给定）：页式 1 bit 画布、首页/菜单/信息页/自绘页、编辑器与弹窗；被 `ili9341-lcd-kkui/`（160×120 原样）与 `ssd1306-oled-spi-kkui/`（128×64 重排）引用 | 版本与特性登记在根 `Cargo.toml`（`cjk-fonts` + `anim-icons`）；库源码不在本仓 |
 | `openc6-bios-rs/` | OpenC6 BIOS 微内核（从上游 ESP-IDF C 项目移植）：U-Mode PMP 沙箱 + `ecall`、日志式环形 flash 文件系统、Micro UNIX Shell、Wi-Fi AP/STA + BIOS Setup Web UI、PXE/OTA | [链接](openc6-bios-rs/README.md) |
 
-`secondary-screen-desktop/` 与 `lib/` 里的 `screen-capture`、`screen-capture-wayland-wlr` 是**宿主机** crate（Wayland 抓屏 + 命令行上位机），
+`secondary-screen-desktop/`、`mp3-desktop/` 与 `lib/` 里的 `screen-capture`、`screen-capture-wayland-wlr` 是**宿主机** crate（Wayland 抓屏 + 两个命令行上位机），
 不编进固件、也不进 riscv32 的构建路径：上位机用法见 [secondary-screen-desktop/README.md](secondary-screen-desktop/README.md)。
 
 `esp32c6-top50/`（只读的上游仓库克隆与报告）已 exclude，不参与构建。

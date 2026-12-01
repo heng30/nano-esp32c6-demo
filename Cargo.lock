@@ -4490,9 +4490,9 @@ checksum = "e2db585e1d738fc771bf08a151420d3ed193d9d895a36df7f6f8a9456b911ddc"
 
 [[package]]
 name = "kk-ui-rs"
-version = "0.5.1"
+version = "0.5.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "bf291b08efb1915687e410f25ae2ed27cd331fa67712670c373af6880e1041a1"
+checksum = "f472064ab48d26f4f9c389da34fc961191cdd5861c0882b6a534d887100d2ec5"
 dependencies = [
  "encoding_rs",
 ]
@@ -4942,6 +4942,14 @@ checksum = "bb85c154ba489f01b25c0d36ae69a87e4a1c73a72631fc6c0eb6dde34a73e44b"
 dependencies = [
  "num-traits",
  "pxfm",
+]
+
+[[package]]
+name = "mp3-desktop"
+version = "0.1.0"
+dependencies = [
+ "clap",
+ "serialport",
 ]
 
 [[package]]
@@ -7146,6 +7154,30 @@ dependencies = [
  "rtt-target",
  "ssd1306",
  "static_cell",
+]
+
+[[package]]
+name = "ssd1306-oled-spi-kkui-mp3"
+version = "0.1.0"
+dependencies = [
+ "critical-section",
+ "defmt 1.2.0",
+ "embassy-executor",
+ "embassy-futures",
+ "embassy-sync 0.8.0",
+ "embassy-time",
+ "embedded-hal 1.0.0",
+ "embedded-io-async 0.7.0",
+ "embedded-sdmmc",
+ "esp-bootloader-esp-idf",
+ "esp-hal",
+ "esp-rtos",
+ "kk-ui-rs",
+ "panic-rtt-target",
+ "rtt-target",
+ "ssd1306",
+ "static_cell",
+ "threepm",
 ]
 
 [[package]]

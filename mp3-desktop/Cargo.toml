@@ -1,0 +1,9 @@
+[package]
+name = "mp3-desktop"
+version.workspace = true
+edition.workspace = true
+description = "SSD1306 播放器的上位机：通过 USB CDC 上传 / 下载卡上的 MP3"
+
+[dependencies]
+clap.workspace = true
+serialport.workspace = true

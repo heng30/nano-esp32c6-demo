@@ -1,0 +1,25 @@
+[package]
+name = "ssd1306-oled-spi-kkui-mp3"
+version.workspace = true
+edition.workspace = true
+description = "在 SSD1306 128×64 OLED 上用 kk-ui-rs 浏览 SD 卡并播放 MP3（I2S 到 MAX98357A）"
+
+[dependencies]
+esp-hal.workspace = true
+esp-rtos.workspace = true
+esp-bootloader-esp-idf.workspace = true
+embassy-executor.workspace = true
+embassy-futures.workspace = true
+embassy-sync.workspace = true
+embassy-time.workspace = true
+critical-section.workspace = true
+static_cell.workspace = true
+defmt.workspace = true
+rtt-target.workspace = true
+panic-rtt-target.workspace = true
+ssd1306.workspace = true
+embedded-hal.workspace = true
+embedded-io-async.workspace = true
+embedded-sdmmc.workspace = true
+kk-ui-rs.workspace = true
+threepm.workspace = true
