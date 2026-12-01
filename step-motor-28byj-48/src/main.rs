@@ -41,6 +41,15 @@ const FULL_STEP: [[bool; 4]; 4] = [
 /// 每一步停留的时间。
 const STEP_INTERVAL: Duration = Duration::from_millis(50);
 
+/// 输出轴一个整圈的半步数，归零时至少要走这么多才保证能从任意角度撞上机械限位。
+const HALF_STEPS_PER_REV: u32 = 4096;
+
+/// 归零额外多发的半步数，吃掉落步与齿轮间隙。
+const HOMING_OVERRUN: u32 = 256;
+
+/// 归零时的步间隔：故意比正常快、故意允许丢步，撞住后多余的脉冲只是原地消耗。
+const HOMING_INTERVAL: Duration = Duration::from_millis(5);
+
 /// 用 ULN2003 的四个输入脚驱动的 28BYJ-48 步进电机。
 struct Motor {
     /// ULN2003 的 IN1..IN4，对应线圈 A..D；拉高导通，线圈得电。
@@ -64,6 +73,20 @@ impl Motor {
     }
 }
 
+/// 归零：反向连续发脉冲，靠撞到机械限位后丢步停住，把位置拉回已知零点。
+async fn home(motor: &mut Motor) {
+    info!(
+        "homing: reverse {} half-steps",
+        HALF_STEPS_PER_REV + HOMING_OVERRUN
+    );
+    for i in 0..HALF_STEPS_PER_REV + HOMING_OVERRUN {
+        // 逆序扫过半半步序列，就是往反方向转
+        motor.energize(HALF_STEP[(7 - (i % 8)) as usize]);
+        Timer::after(HOMING_INTERVAL).await;
+    }
+    info!("position zeroed at mechanical stop");
+}
+
 #[esp_rtos::main]
 async fn main(_spawner: Spawner) -> ! {
     rtt_target::rtt_init_defmt!();
@@ -83,6 +106,9 @@ async fn main(_spawner: Spawner) -> ! {
     ]);
 
     info!("28BYJ-48 ready");
+
+    // 先归零：反向撞上机械限位作为位置 0，之后的正转都从这里算
+    home(&mut motor).await;
 
     // 半步 8 拍与整步 4 拍轮流跑，方向都是正转
     let mut half = true;
