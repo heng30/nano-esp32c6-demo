@@ -11,7 +11,7 @@ mod viewer;
 use embedded_sdmmc::ShortFileName;
 use kk_ui::{
     App, ConfirmDesc, Frame, HomeIcon, HomeItem, HomePage, InfoPage, InfoRow, KkUi, LineInput,
-    LineInputBinding, MenuAction, MenuItem, MenuPage, PageRoute, Phrase, Text, Texts, icons,
+    LineInputBinding, MenuAction, MenuItem, MenuPage, PageRoute, Phrase, Text, Texts,
 };
 
 use crate::{
@@ -516,7 +516,7 @@ pub fn page_slot(page: Option<&'static PageRoute>) -> u8 {
 pub fn draw_row(frame: &mut Frame<'_>, x_offset: i16, y: i16, text: &str, selected: bool) {
     use kk_ui::DrawMode;
     if selected {
-        frame.draw_box(x_offset, y, frame.width().max(0) as u16, 16);
+        frame.draw_rbox(x_offset, y, frame.width().max(0) as u16, 16, 3);
         frame.set_draw_mode(DrawMode::Clear);
     }
     frame.draw_text(2 + x_offset, y, text);
@@ -600,22 +600,29 @@ static ROUTE_RESTORE: PageRoute = PageRoute::Menu(&MenuPage {
     }],
     states: None,
 });
+/// 32×32 XBM：文件夹（`icons/folder.png` 的位图版）。
+const ICON_FOLDER: &[u8] = include_bytes!("../icons/folder.bin");
+/// 32×32 XBM：SD 卡。
+const ICON_SD_CARD: &[u8] = include_bytes!("../icons/sd-card.bin");
+/// 32×32 XBM：恢复（循环箭头）。
+const ICON_RESTORE: &[u8] = include_bytes!("../icons/restore.bin");
+
 /// 页面：首页。
 static ROUTE_HOME: PageRoute = PageRoute::Home(&HomePage {
     items: &[
         HomeItem {
             label: Phrase::new("Files", "文件夹"),
-            icon: HomeIcon::Static(icons::ICON_SETTINGS),
+            icon: HomeIcon::Static(ICON_FOLDER),
             target: &ROUTE_BROWSE,
         },
         HomeItem {
             label: Phrase::new("Card", "卡信息"),
-            icon: HomeIcon::Static(icons::ICON_MONITOR),
+            icon: HomeIcon::Static(ICON_SD_CARD),
             target: &ROUTE_FS_INFO,
         },
         HomeItem {
             label: Phrase::new("Restore", "恢复系统"),
-            icon: HomeIcon::Static(icons::ICON_ABOUT),
+            icon: HomeIcon::Static(ICON_RESTORE),
             target: &ROUTE_RESTORE,
         },
     ],
