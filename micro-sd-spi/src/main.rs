@@ -206,7 +206,12 @@ fn main() -> ! {
         response,
         lines.miso_high()
     );
-    let diagnose::Lines { sck, mosi, miso, cs } = lines;
+    let diagnose::Lines {
+        sck,
+        mosi,
+        miso,
+        cs,
+    } = lines;
 
     let spi = Spi::new(
         peripherals.SPI2,
@@ -259,7 +264,7 @@ fn main() -> ! {
                     idle(&delay)
                 }
             };
-            if let Err(reason) = fat32::format(&card, &planned) {
+            if let Err(reason) = fat32::format(&card, &planned, &mut |_, _| {}) {
                 warn!("format failed: {}", reason);
                 idle(&delay)
             }
