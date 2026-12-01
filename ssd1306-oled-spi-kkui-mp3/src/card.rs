@@ -489,6 +489,28 @@ pub fn next_mp3(after: &ShortFileName) -> Option<ShortFileName> {
     Some(list[(at + 1) % total])
 }
 
+/// 当前目录里上一首 MP3，到头部回绕。
+pub fn prev_mp3(before: &ShortFileName) -> Option<ShortFileName> {
+    let mut entries = [Entry::EMPTY; MAX_ENTRIES];
+    let count = scan(&mut entries);
+    let mut list = [ShortFileName::this_dir(); MAX_ENTRIES];
+    let mut total = 0;
+    for entry in &entries[..count] {
+        if !entry.dir {
+            list[total] = entry.name;
+            total += 1;
+        }
+    }
+    if total == 0 {
+        return None;
+    }
+    let at = list[..total]
+        .iter()
+        .position(|name| name == before)
+        .unwrap_or(0);
+    Some(list[(at + total - 1) % total])
+}
+
 /// 当前目录里随机一首 MP3；`avoid` 是刚播完的那首，只有它一首时就重播它。
 pub fn random_mp3(seed: u32, avoid: &ShortFileName) -> Option<ShortFileName> {
     let mut entries = [Entry::EMPTY; MAX_ENTRIES];

@@ -29,6 +29,12 @@ pub enum Request {
     Open,
     /// 返回上一页。
     Back,
+    /// 上一曲。
+    Prev,
+    /// 下一曲。
+    Next,
+    /// 暂停 / 继续。
+    Toggle,
 }
 
 /// 全局状态。
@@ -135,6 +141,9 @@ pub fn update(ui: &mut KkUi<'_>, now: u32) {
     match request {
         Request::Back => back(ui, now),
         Request::Open => open_current(ui, now),
+        Request::Prev => crate::player::skip(-1),
+        Request::Next => crate::player::skip(1),
+        Request::Toggle => crate::player::toggle_pause(),
     }
 }
 

@@ -7,6 +7,7 @@ use core::sync::atomic::{AtomicBool, Ordering};
 
 use defmt::{info, warn};
 use embassy_sync::{blocking_mutex::raw::CriticalSectionRawMutex, signal::Signal};
+use embassy_time::{Duration, Timer};
 use embedded_sdmmc::ShortFileName;
 use esp_hal::{
     Async,
@@ -35,24 +36,41 @@ const INITIAL_RATE: u32 = 44_100;
 /// 播放中的读数。
 #[derive(Clone, Copy, PartialEq)]
 pub struct Now {
+    /// 当前曲目（切歌、上一首/下一首都以它为基准）。
+    pub file: ShortFileName,
     /// 曲名。
     pub title: Name,
     /// 已解出的字节数，进度按它近似（CBR 够用）。
     pub pos: u32,
     /// 文件大小（字节）。
     pub total: u32,
+    /// 估算的总时长（毫秒），由首帧的比特率与文件大小算出。
+    pub dur_ms: u32,
     /// 是否还在放。
     pub active: bool,
+    /// 是否暂停。
+    pub paused: bool,
 }
 
 impl Now {
     /// 没在放。
     pub const IDLE: Self = Self {
+        file: ShortFileName::this_dir(),
         title: Name::EMPTY,
         pos: 0,
         total: 0,
+        dur_ms: 0,
         active: false,
+        paused: false,
     };
+
+    /// 已播时长（毫秒），按已解字节比例分摊 [`Now::dur_ms`]。
+    pub fn pos_ms(&self) -> u32 {
+        if self.total == 0 || self.dur_ms == 0 {
+            return 0;
+        }
+        (self.dur_ms as u64 * self.pos as u64 / self.total as u64) as u32
+    }
 
     /// 本首已播比例，0–1000。
     pub fn progress(&self) -> u16 {
@@ -69,6 +87,8 @@ static NOW: Shared<Now> = Shared::new(Now::IDLE);
 static CMD: Signal<CriticalSectionRawMutex, ShortFileName> = Signal::new();
 /// 停止标志：切歌或退出播放页时置位。
 static STOP: AtomicBool = AtomicBool::new(false);
+/// 暂停标志。
+static PAUSED: AtomicBool = AtomicBool::new(false);
 /// 播放模式：0 单曲、1 循环、2 随机；设置页的选择框直接改它。
 pub static REPEAT: kk_ui::Shared<u16> = kk_ui::Shared::new(0);
 
@@ -80,12 +100,12 @@ pub fn now() -> Now {
 /// 让播放器去放这一首。
 pub fn request(name: ShortFileName) {
     STOP.store(false, Ordering::Relaxed);
+    PAUSED.store(false, Ordering::Relaxed);
     NOW.with(|now| {
         *now = Now {
-            title: Name::from_short(&name),
-            pos: 0,
-            total: 0,
+            file: name,
             active: true,
+            ..Now::IDLE
         }
     });
     CMD.signal(name);
@@ -94,7 +114,31 @@ pub fn request(name: ShortFileName) {
 /// 停止播放（退出播放页）。
 pub fn stop() {
     STOP.store(true, Ordering::Relaxed);
+    PAUSED.store(false, Ordering::Relaxed);
     NOW.with(|now| now.active = false);
+}
+
+/// 暂停 / 继续。
+pub fn toggle_pause() {
+    let paused = !PAUSED.load(Ordering::Relaxed);
+    PAUSED.store(paused, Ordering::Relaxed);
+    NOW.with(|now| now.paused = paused);
+}
+
+/// 切到当前目录的上一首（`delta < 0`）或下一首。
+pub fn skip(delta: i8) {
+    let file = NOW.with(|now| now.file);
+    let next = if delta < 0 {
+        card::prev_mp3(&file)
+    } else {
+        card::next_mp3(&file)
+    };
+    let Some(next) = next else {
+        return;
+    };
+    // 先让当前这首退出：`play_once` 收到 STOP 就不再续播，回到等指令
+    STOP.store(true, Ordering::Relaxed);
+    CMD.signal(next);
 }
 
 /// 播放任务：等指令、播完、再等。
@@ -135,10 +179,10 @@ pub async fn run(
             Some(next) => {
                 NOW.with(|now| {
                     *now = Now {
+                        file: next,
                         title: Name::from_short(&next),
-                        pos: 0,
-                        total: 0,
                         active: true,
+                        ..Now::IDLE
                     }
                 });
                 CMD.signal(next);
@@ -231,7 +275,14 @@ async fn play_once(
         return (tx, playing, spare);
     };
     let total = card::size(&file);
-    NOW.with(|now| now.total = total);
+    NOW.with(|now| {
+        now.file = name;
+        now.title = title;
+        now.pos = 0;
+        now.total = total;
+        now.dur_ms = 0;
+        now.paused = PAUSED.load(Ordering::Relaxed);
+    });
     info!("playback started: {} ({} bytes)", title.as_str(), total);
 
     let mut decoder = EasyMode::new();
@@ -263,7 +314,18 @@ async fn play_once(
         if tx.apply_config(&config).is_err() {
             warn!("i2s apply_config failed");
         }
-        info!("mp3: {} Hz, {} ch", frame.samprate, frame.nChans);
+        // 总时长用「每帧字节 / 每帧样本数」估，不猜 bitrate 的单位：CBR 准，VBR 有偏差
+        let mut dur_ms = 0u32;
+        if frame.size > 0 && frame.outputSamps > 0 && frame.nChans > 0 && frame.samprate > 0 {
+            let frame_ms =
+                frame.outputSamps as u64 * 1000 / (frame.nChans as u64 * frame.samprate as u64);
+            dur_ms = (total as u64 / frame.size as u64 * frame_ms) as u32;
+            NOW.with(|now| now.dur_ms = dur_ms);
+        }
+        info!(
+            "mp3: {} Hz, {} ch, {} kbps, frame {} B / {} smp, dur {} ms",
+            frame.samprate, frame.nChans, frame.bitrate, frame.size, frame.outputSamps, dur_ms
+        );
     }
 
     let Some(filled) = decode_chunk(&mut decoder, &file, &mut playing) else {
@@ -290,6 +352,12 @@ async fn play_once(
         }
         tx = back;
         playing = done;
+
+        // 暂停：当前块已经播完，不开下一块就是静音，DMA 不会重复最后一块
+        while PAUSED.load(Ordering::Relaxed) && !STOP.load(Ordering::Relaxed) {
+            Timer::after(Duration::from_millis(20)).await;
+        }
+
         let Some(filled) = next else {
             break;
         };

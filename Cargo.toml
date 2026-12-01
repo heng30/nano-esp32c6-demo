@@ -70,7 +70,7 @@ ili9341 = { version = "0.6", default-features = false, features = ["graphics"] }
 # 1 bit 屏不需要抗锯齿，故不开 quad-aa（默认特性里那个会画出灰边）。
 mirui = { version = "0.57", default-features = false }
 
-kk-ui-rs = { version = "0.5.2", default-features = false, features = [
+kk-ui-rs = { version = "0.5.3", default-features = false, features = [
   "cjk-fonts",
   "anim-icons",
 ] }
