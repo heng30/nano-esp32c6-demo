@@ -5,7 +5,8 @@
 //! cd <name> | cd .. | cd /
 //!                       ->  OK
 //! pwd                   ->  OK <path>
-//! rm <name>             ->  OK
+//! rm <name>             ->  OK（文件或空目录，非空目录回 ERR）
+//! mkdir <name>          ->  OK
 //! upload <name> <size>  ->  READY，之后跟 <size> 字节原始数据，收完回 OK
 //! download <name>       ->  OK <size>，之后跟 <size> 字节原始数据
 //! ```
@@ -175,9 +176,15 @@ impl Link {
         self.command("pwd")
     }
 
-    /// 删文件。
+    /// 删文件或空目录。
     pub fn rm(&mut self, name: &str) -> Result<(), String> {
         self.command(&format!("rm {name}"))?;
+        Ok(())
+    }
+
+    /// 建子目录。
+    pub fn mkdir(&mut self, name: &str) -> Result<(), String> {
+        self.command(&format!("mkdir {name}"))?;
         Ok(())
     }
 

@@ -80,7 +80,8 @@ cargo run --release -- ls                       # 一条命令
 cargo run --release                             # 进 REPL
 ```
 
-命令：`ls`、`cd <名字>`、`pwd`、`rm <名字>`、`upload <本地> [远端名]`、`download <远端> [本地路径]`。
+命令：`ls`、`cd <名字>`、`pwd`、`rm <名字>`、`mkdir <名字>`、`upload <本地> [远端名]`、`download <远端> [本地路径]`。
+`rm` 只能删文件或空目录，非空目录会回 `ERR directory not empty`（板子上没有递归删除）。
 上传 / 下载有进度条。板子那一侧的协议见 `src/link.rs`。
 
 ## 卡上格式

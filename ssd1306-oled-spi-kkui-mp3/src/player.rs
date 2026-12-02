@@ -32,6 +32,8 @@ const FEED: usize = 512;
 const MAX_FRAME_BYTES: usize = 1152 * 2 * 2;
 /// 单声道源复制成左右两路后的每帧上限。
 const MAX_MONO_BYTES: usize = MAX_FRAME_BYTES * 2;
+/// 递交 I2S 的一帧（左右各 16 bit）。
+const OUT_FRAME_BYTES: u64 = 4;
 /// I2S 构造时的采样率占位，真值在第一帧 MP3 头解出来后重配。
 const INITIAL_RATE: u32 = 44_100;
 
@@ -42,7 +44,7 @@ pub struct Now {
     pub file: ShortFileName,
     /// 曲名。
     pub title: Name,
-    /// 已解出的字节数，进度按它近似（CBR 够用）。
+    /// 已播的源文件字节数（按递交 I2S 的 PCM 换算），进度按它近似（CBR 够用）。
     pub pos: u32,
     /// 文件大小（字节）。
     pub total: u32,
@@ -99,9 +101,10 @@ pub fn now() -> Now {
     NOW.with(|now| *now)
 }
 
-/// 让播放器去放这一首。
+/// 让播放器去放这一首；正在放的那首立即被打断。
 pub fn request(name: ShortFileName) {
-    STOP.store(false, Ordering::Relaxed);
+    // `STOP` 的语义是「打断当前这首」，与后面跟着的 `CMD` 成对出现
+    STOP.store(true, Ordering::Relaxed);
     PAUSED.store(false, Ordering::Relaxed);
     NOW.with(|now| {
         *now = Now {
@@ -131,7 +134,7 @@ pub fn skip(delta: i8) {
     let Some(next) = next else {
         return;
     };
-    // 先让当前这首退出：`play_once` 收到 STOP 就不再续播，回到等指令
+    // 先让当前这首退出：`play_once` 收到 STOP 就放手，新的一首在 `CMD` 里等着
     STOP.store(true, Ordering::Relaxed);
     CMD.signal(next);
 }
@@ -151,25 +154,34 @@ pub async fn run(
     let mut seed = seed;
     let mut playing = playing;
     let mut spare = spare;
+    let mut name = CMD.wait().await;
     loop {
-        let name = CMD.wait().await;
+        // 打断标志只对当前这首有效，进 `play_once` 前必须清掉，否则新歌一开口就退
+        STOP.store(false, Ordering::Relaxed);
+        // 上一轮末尾才到的换曲请求：以它为准
+        if let Some(next) = CMD.try_take() {
+            name = next;
+        }
         (tx, playing, spare) = play_once(tx, playing, spare, name).await;
+
+        // 放的是被打断的（列表里选了别的、或上一首/下一首）：接着放，不当作播完，
+        // 也不要动 `NOW.active`——UI 靠它决定要不要退回列表页
+        if let Some(next) = CMD.try_take() {
+            info!("switching to: {}", Name::from_short(&next).as_str());
+            name = next;
+            continue;
+        }
         info!("playback finished: {}", Name::from_short(&name).as_str());
 
-        // 播完按设置接着放；用户按了返回（STOP）就不续
-        let next = if STOP.load(Ordering::Relaxed) {
-            None
-        } else {
-            match REPEAT.get() {
-                0 => Some(name),
-                2 => {
-                    seed = xorshift(seed);
-                    card::random_mp3(seed, &name)
-                }
-                _ => card::next_mp3(&name),
+        // 播完按设置接着放：单曲重放这首，随机换一首，其余顺播下一首
+        let next = match REPEAT.get() {
+            0 => Some(name),
+            2 => {
+                seed = xorshift(seed);
+                card::random_mp3(seed, &name)
             }
+            _ => card::next_mp3(&name),
         };
-        STOP.store(false, Ordering::Relaxed);
         match next {
             Some(next) => {
                 NOW.with(|now| {
@@ -180,9 +192,12 @@ pub async fn run(
                         ..Now::IDLE
                     }
                 });
-                CMD.signal(next);
+                name = next;
             }
-            None => NOW.with(|now| now.active = false),
+            None => {
+                NOW.with(|now| now.active = false);
+                name = CMD.wait().await;
+            }
         }
     }
 }
@@ -256,6 +271,19 @@ impl Source {
     }
 }
 
+/// 把已递交的 PCM 字节换成已播的源文件字节写进 [`NOW`]。
+///
+/// 不能用 [`Source::fed`]（喂给解码器的量）：解码器认帧头前会预读一大段，
+/// 单声道文件实测预读 10 秒，拿它做进度会让开播就显示 0:10。
+fn set_pos(sent: u64, src_frame: u32, smp_frame: u32) {
+    if smp_frame == 0 {
+        return;
+    }
+    let frames = sent / OUT_FRAME_BYTES;
+    let pos = frames * src_frame as u64 / smp_frame as u64;
+    NOW.with(|now| now.pos = pos as u32);
+}
+
 /// 放一首；播完、卡住或收到停止标志就返回（连同两块缓冲）。
 async fn play_once(
     tx: I2sTx<'static, Async>,
@@ -298,7 +326,16 @@ async fn play_once(
         }
     }
     let mut mono = false;
+    // 已递交 I2S 的 PCM 字节数，进度按它算
+    let mut sent = 0u64;
+    // 每帧的源字节数与每声道样本数，把已递交的 PCM 换回源字节用
+    let mut src_frame = 0u32;
+    let mut smp_frame = 0u32;
     if let Ok(frame) = decoder.mp3_info() {
+        if frame.size > 0 && frame.outputSamps > 0 && frame.nChans > 0 {
+            src_frame = frame.size as u32;
+            smp_frame = (frame.outputSamps / frame.nChans) as u32;
+        }
         mono = frame.nChans == 1;
         // 单声道源在 decode_chunk 里复制成左右两路，I2S 一律按立体声跑：
         // 配成 MONO 时数据仍按两路被消费，声音会快一倍
@@ -338,11 +375,12 @@ async fn play_once(
             return (back, buf, spare);
         }
     };
+    sent += filled as u64;
+    set_pos(sent, src_frame, smp_frame);
 
     loop {
         // DMA 在播 playing，同时把下一块解进 spare
         let next = decode_chunk(&mut decoder, &file, &mut spare, mono);
-        NOW.with(|now| now.pos = SOURCE.with(|source| source.fed));
 
         let (result, back, done) = transfer.wait_async().await;
         if result.is_err() {
@@ -373,9 +411,9 @@ async fn play_once(
                 break;
             }
         };
+        sent += filled as u64;
+        set_pos(sent, src_frame, smp_frame);
     }
-
-    NOW.with(|now| now.pos = SOURCE.with(|source| source.fed));
     if card::close(file).is_err() {
         warn!("close failed: {}", title.as_str());
     }

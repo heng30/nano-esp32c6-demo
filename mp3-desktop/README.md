@@ -18,7 +18,8 @@ cargo run --release -- --port /dev/ttyACM0 ls   # 指定串口
 | `ls` | 列当前目录：`D <大小> <名字>` / `F <大小> <名字>`，最后一行为 `OK <条数>` |
 | `cd <名字>` | 进子目录；`cd ..` 退一级，`cd /` 回根 |
 | `pwd` | 打印板子上的当前路径 |
-| `rm <名字>` | 删一个文件 |
+| `rm <名字>` | 删一个文件或**空**目录（非空目录回 `ERR directory not empty`） |
+| `mkdir <名字>` | 建一个空子目录（8.3 短名） |
 | `upload <本地> [远端名]` | 上传；不给远端名就把本地文件名压成 8.3 短名（`My Long Song.mp3` → `MYLONGSO.MP3`） |
 | `download <远端> [本地路径]` | 下载；不给本地路径就用远端文件名 |
 | `help`、`quit` | REPL 内使用 |
@@ -36,7 +37,8 @@ ls                    ->  D <size> <name> / F <size> <name> … 然后 OK <count
 cd <name> | cd .. | cd /
                       ->  OK
 pwd                   ->  OK <path>
-rm <name>             ->  OK
+rm <name>             ->  OK（文件或空目录）
+mkdir <name>          ->  OK
 upload <name> <size>  ->  READY <块大小>，之后主机反复「发 DATA <n> 行 + n 字节」，
                          板子每块落盘回 OK；全部收完再回一次 OK
 download <name>       ->  OK <size>，之后跟 <size> 字节原始数据

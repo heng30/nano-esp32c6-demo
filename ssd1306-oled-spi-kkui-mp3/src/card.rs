@@ -623,14 +623,30 @@ pub fn size(file: &File) -> u32 {
     file.length()
 }
 
-/// 删除当前目录里的文件。
+/// 在当前目录里建一个空子目录。
+pub fn make_dir(name: &str) -> Result<(), &'static str> {
+    let short = valid_name(name).ok_or("bad name")?;
+    let mut names = [ShortFileName::this_dir(); MAX_DEPTH];
+    let (path, _) = current_path(&mut names);
+    let dir = leaf_dir(path)?;
+    dir.make_dir_in_dir(short)
+        .map_err(|_| "make dir failed")?;
+    dirty();
+    Ok(())
+}
+
+/// 删除当前目录里的文件或空目录；非空目录 `embedded-sdmmc` 不让删。
 pub fn remove(name: &str) -> Result<(), &'static str> {
     let short = valid_name(name).ok_or("bad name")?;
     let mut names = [ShortFileName::this_dir(); MAX_DEPTH];
     let (path, _) = current_path(&mut names);
     let dir = leaf_dir(path)?;
-    dir.delete_entry_in_dir(short)
-        .map_err(|_| "remove file failed")?;
-    dirty();
-    Ok(())
+    match dir.delete_entry_in_dir(short) {
+        Ok(()) => {
+            dirty();
+            Ok(())
+        }
+        Err(embedded_sdmmc::Error::DeleteNonEmptyDir) => Err("directory not empty"),
+        Err(_) => Err("remove failed"),
+    }
 }

@@ -7,6 +7,7 @@
 //! cd <name> | cd .. | cd /
 //!                       ->  OK
 //! pwd                   ->  OK <path>
+//! mkdir <name>          ->  OK
 //! rm <name>             ->  OK
 //! upload <name> <size>  ->  READY，之后跟 <size> 字节原始数据，收完回 OK
 //! download <name>       ->  OK <size>，之后跟 <size> 字节原始数据
@@ -275,6 +276,7 @@ async fn handle(input: &mut In<'_>, text: &str) -> Result<(), ()> {
             input.send(b"\n").await
         }
         "rm" => remove(input, rest).await,
+        "mkdir" => make_dir(input, rest).await,
         "upload" => upload(input, rest).await,
         "download" => download(input, rest).await,
         "" => input.error("empty command").await,
@@ -334,6 +336,17 @@ async fn remove(input: &mut In<'_>, rest: &str) -> Result<(), ()> {
         return input.error("usage: rm <name>").await;
     }
     match card::remove(rest) {
+        Ok(()) => input.ok().await,
+        Err(reason) => input.error(reason).await,
+    }
+}
+
+/// 建子目录。
+async fn make_dir(input: &mut In<'_>, rest: &str) -> Result<(), ()> {
+    if rest.is_empty() {
+        return input.error("usage: mkdir <name>").await;
+    }
+    match card::make_dir(rest) {
         Ok(()) => input.ok().await,
         Err(reason) => input.error(reason).await,
     }

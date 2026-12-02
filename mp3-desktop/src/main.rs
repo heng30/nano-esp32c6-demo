@@ -28,7 +28,7 @@ struct Args {
     #[arg(short, long, default_value_t = DEFAULT_BAUD)]
     baud: u32,
 
-    /// 要给的一条命令：ls / cd / pwd / rm / upload / download；不给就进 REPL
+    /// 要给的一条命令：ls / cd / pwd / rm / mkdir / upload / download；不给就进 REPL
     #[arg(trailing_var_arg = true)]
     command: Vec<String>,
 }
@@ -105,6 +105,12 @@ fn execute(link: &mut Link, line: &str) -> Result<bool, String> {
             }
             link.rm(rest).map(|()| true)
         }
+        "mkdir" => {
+            if rest.is_empty() {
+                return Err("usage: mkdir <name>".to_string());
+            }
+            link.mkdir(rest).map(|()| true)
+        }
         "upload" => {
             let (local, remote) = split_local(rest).ok_or("usage: upload <local> [remote]")?;
             link.upload(Path::new(local), remote).map(|()| true)
@@ -116,7 +122,7 @@ fn execute(link: &mut Link, line: &str) -> Result<bool, String> {
         }
         "help" | "?" => {
             println!(
-                "ls | cd <name> | pwd | rm <name> | upload <local> [remote] | \
+                "ls | cd <name> | pwd | rm <name> | mkdir <name> | upload <local> [remote] | \
 download <remote> [local] | quit"
             );
             Ok(true)
