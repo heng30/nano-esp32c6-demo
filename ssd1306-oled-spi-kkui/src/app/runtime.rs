@@ -115,6 +115,8 @@ impl CustomPageHandler for RuntimePage {
                 self.state.set(state);
                 ui.invalidate();
             }
+            // 左右在分发前已折成上下，页面收不到。
+            InputAction::Left | InputAction::Right => {}
         }
     }
 

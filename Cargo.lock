@@ -4490,9 +4490,9 @@ checksum = "e2db585e1d738fc771bf08a151420d3ed193d9d895a36df7f6f8a9456b911ddc"
 
 [[package]]
 name = "kk-ui-rs"
-version = "0.5.3"
+version = "0.6.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f1276b3d372b8dc6dcd6d1d077b262ea45422c13512c61cc4b8c96942b7bfaee"
+checksum = "77f258304f128d3673e962fba1d3add602ccdb8a913edf7ae11662a4d0f17bf9"
 dependencies = [
  "encoding_rs",
 ]

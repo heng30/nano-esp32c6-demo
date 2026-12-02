@@ -97,6 +97,8 @@ impl CustomPageHandler for Wave {
                 update_progress_text(state.progress, true);
                 ui.invalidate();
             }
+            // 左右在分发前已折成上下，页面收不到。
+            InputAction::Left | InputAction::Right => {}
         }
     }
 

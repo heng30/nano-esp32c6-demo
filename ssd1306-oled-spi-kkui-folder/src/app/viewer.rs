@@ -94,6 +94,8 @@ impl CustomPageHandler for TextView {
             }
             // 确定与长按确定都退出本页，免得看不出长按的区别
             InputAction::Ok | InputAction::Back => state.request = Some(Request::Back),
+            // 左右在分发前已折成上下，页面收不到。
+            InputAction::Left | InputAction::Right => {}
         });
         if redraw {
             ui.invalidate();

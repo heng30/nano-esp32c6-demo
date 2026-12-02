@@ -44,6 +44,8 @@ impl CustomPageHandler for Browse {
             }
             InputAction::Ok => state.request = Some(Request::Open),
             InputAction::Back => state.request = Some(Request::Back),
+            // 左右在分发前已折成上下，页面收不到。
+            InputAction::Left | InputAction::Right => {}
         });
         if redraw {
             ui.invalidate();

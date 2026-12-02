@@ -119,6 +119,8 @@ impl CustomPageHandler for Page {
         match (focus, event.action) {
             // 长按确定（任何模式下）都退出播放页
             (_, InputAction::Back) => request(Request::Back),
+            // 左右在分发前已折成上下，页面收不到。
+            (_, InputAction::Left | InputAction::Right) => {}
             // 普通模式：确定进控制模式
             (NO_FOCUS, InputAction::Ok) => self.focus.set(0),
             (NO_FOCUS, _) => {}
