@@ -176,11 +176,10 @@ pub fn process_events(ui: &mut KkUi<'_>) {
     }
 }
 
-/// 返回上一页：播放页停播，列表里退一级目录。
+/// 返回上一页：播放页只离开界面、歌继续放，列表里退一级目录。
 fn back(ui: &mut KkUi<'_>, now: u32) {
     match page_slot(ui.current_page()) {
         SLOT_PLAYER => {
-            crate::player::stop();
             let _ = ui.navigate_back(now);
         }
         SLOT_BROWSE if card::leave() => {
@@ -217,7 +216,11 @@ fn open_current(ui: &mut KkUi<'_>, now: u32) {
         ui.invalidate();
         return;
     }
-    crate::player::request(name);
+    // 已经在放这首就别从头再来，直接回播放页接着放
+    let playing = crate::player::now();
+    if !(playing.active && playing.file == name) {
+        crate::player::request(name);
+    }
     let _ = ui.navigate_to(&ROUTE_PLAYER, now);
 }
 

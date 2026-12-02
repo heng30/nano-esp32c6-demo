@@ -30,6 +30,8 @@ const READ: usize = 8 * 1024;
 const FEED: usize = 512;
 /// 一个 MP3 帧最多 1152 样本/声道 × 2 声道 × 2 字节。
 const MAX_FRAME_BYTES: usize = 1152 * 2 * 2;
+/// 单声道源复制成左右两路后的每帧上限。
+const MAX_MONO_BYTES: usize = MAX_FRAME_BYTES * 2;
 /// I2S 构造时的采样率占位，真值在第一帧 MP3 头解出来后重配。
 const INITIAL_RATE: u32 = 44_100;
 
@@ -109,13 +111,6 @@ pub fn request(name: ShortFileName) {
         }
     });
     CMD.signal(name);
-}
-
-/// 停止播放（退出播放页）。
-pub fn stop() {
-    STOP.store(true, Ordering::Relaxed);
-    PAUSED.store(false, Ordering::Relaxed);
-    NOW.with(|now| now.active = false);
 }
 
 /// 暂停 / 继续。
@@ -302,14 +297,14 @@ async fn play_once(
             return (tx, playing, spare);
         }
     }
+    let mut mono = false;
     if let Ok(frame) = decoder.mp3_info() {
+        mono = frame.nChans == 1;
+        // 单声道源在 decode_chunk 里复制成左右两路，I2S 一律按立体声跑：
+        // 配成 MONO 时数据仍按两路被消费，声音会快一倍
         let config = UnitConfig::new_tdm_philips()
             .with_sample_rate(Rate::from_hz(frame.samprate as u32))
-            .with_channels(if frame.nChans == 1 {
-                Channels::MONO
-            } else {
-                Channels::STEREO
-            })
+            .with_channels(Channels::STEREO)
             .with_data_format(DataFormat::Data16Channel16);
         if tx.apply_config(&config).is_err() {
             warn!("i2s apply_config failed");
@@ -326,9 +321,12 @@ async fn play_once(
             "mp3: {} Hz, {} ch, {} kbps, frame {} B / {} smp, dur {} ms",
             frame.samprate, frame.nChans, frame.bitrate, frame.size, frame.outputSamps, dur_ms
         );
+        if mono {
+            info!("mp3: mono source, duplicating into both channels");
+        }
     }
 
-    let Some(filled) = decode_chunk(&mut decoder, &file, &mut playing) else {
+    let Some(filled) = decode_chunk(&mut decoder, &file, &mut playing, mono) else {
         let _ = card::close(file);
         return (tx, playing, spare);
     };
@@ -343,7 +341,7 @@ async fn play_once(
 
     loop {
         // DMA 在播 playing，同时把下一块解进 spare
-        let next = decode_chunk(&mut decoder, &file, &mut spare);
+        let next = decode_chunk(&mut decoder, &file, &mut spare, mono);
         NOW.with(|now| now.pos = SOURCE.with(|source| source.fed));
 
         let (result, back, done) = transfer.wait_async().await;
@@ -387,11 +385,21 @@ async fn play_once(
 /// 解一块到 `buf`，返回写入字节数；没有更多数据时返回 `None`。
 ///
 /// 读写缓冲都在静态区（[`SOURCE`] / [`PCM`]），因为这个函数被异步任务调用。
-fn decode_chunk(decoder: &mut EasyMode, file: &File, buf: &mut DmaTxBuf) -> Option<usize> {
+fn decode_chunk(
+    decoder: &mut EasyMode,
+    file: &File,
+    buf: &mut DmaTxBuf,
+    mono: bool,
+) -> Option<usize> {
     let mut filled = 0;
+    let frame_bytes = if mono {
+        MAX_MONO_BYTES
+    } else {
+        MAX_FRAME_BYTES
+    };
     PCM.with(|pcm| {
         SOURCE.with(|source| {
-            while filled + MAX_FRAME_BYTES <= CHUNK {
+            while filled + frame_bytes <= CHUNK {
                 if STOP.load(Ordering::Relaxed) {
                     break;
                 }
@@ -410,16 +418,34 @@ fn decode_chunk(decoder: &mut EasyMode, file: &File, buf: &mut DmaTxBuf) -> Opti
                 let Ok(samples) = decoder.decode(&mut pcm[..]) else {
                     break;
                 };
-                let target = &mut buf.as_mut_slice()[filled..filled + samples * 2];
-                for (dst, src) in target
-                    .as_chunks_mut::<2>()
-                    .0
-                    .iter_mut()
-                    .zip(pcm[..samples].iter())
-                {
-                    *dst = src.to_le_bytes();
+                if mono {
+                    // 一路样本写两次，左右声道一样，播放速度才与文件一致
+                    let target = &mut buf.as_mut_slice()[filled..filled + samples * 4];
+                    for (dst, src) in target
+                        .as_chunks_mut::<4>()
+                        .0
+                        .iter_mut()
+                        .zip(pcm[..samples].iter())
+                    {
+                        let bytes = src.to_le_bytes();
+                        dst[0] = bytes[0];
+                        dst[1] = bytes[1];
+                        dst[2] = bytes[0];
+                        dst[3] = bytes[1];
+                    }
+                    filled += samples * 4;
+                } else {
+                    let target = &mut buf.as_mut_slice()[filled..filled + samples * 2];
+                    for (dst, src) in target
+                        .as_chunks_mut::<2>()
+                        .0
+                        .iter_mut()
+                        .zip(pcm[..samples].iter())
+                    {
+                        *dst = src.to_le_bytes();
+                    }
+                    filled += samples * 2;
                 }
-                filled += samples * 2;
             }
         });
     });

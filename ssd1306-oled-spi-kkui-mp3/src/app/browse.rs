@@ -14,6 +14,20 @@ pub struct Browse;
 pub static BROWSE: Browse = Browse;
 
 impl CustomPageHandler for Browse {
+    fn on_enter(&self, ui: &mut Runtime<'_>, _page: &'static PageRoute) {
+        // 回到列表时把光标落在正在播放的那首上；找不到（换了目录、还没播过）就不动
+        let file = crate::player::now().file;
+        let index = STATE.with(|state| {
+            state.entries[..state.count]
+                .iter()
+                .position(|entry| !entry.dir && entry.name == file)
+        });
+        if let Some(index) = index {
+            STATE.with(|state| state.cursor = index + 1);
+            ui.invalidate();
+        }
+    }
+
     fn on_input(&self, ui: &mut Runtime<'_>, _page: &'static PageRoute, event: InputEvent) {
         let steps = event.steps as usize;
         // 首尾相接：越过末行回到第一行，反之亦然

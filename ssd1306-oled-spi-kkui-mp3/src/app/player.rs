@@ -110,19 +110,23 @@ impl Page {
 pub static PAGE: Page = Page::new();
 
 impl CustomPageHandler for Page {
+    fn on_enter(&self, _ui: &mut Runtime<'_>, _page: &'static PageRoute) {
+        self.focus.set(NO_FOCUS);
+    }
+
     fn on_input(&self, _ui: &mut Runtime<'_>, _page: &'static PageRoute, event: InputEvent) {
         let focus = self.focus.get();
         match (focus, event.action) {
-            // 普通模式：确定进控制模式，长按返回退出播放页
+            // 长按确定（任何模式下）都退出播放页
+            (_, InputAction::Back) => request(Request::Back),
+            // 普通模式：确定进控制模式
             (NO_FOCUS, InputAction::Ok) => self.focus.set(0),
-            (NO_FOCUS, InputAction::Back) => request(Request::Back),
             (NO_FOCUS, _) => {}
-            // 控制模式：上下换焦点，长按确定退出控制模式
+            // 控制模式：上下换焦点
             (_, InputAction::Up) => self
                 .focus
                 .set(if focus == 0 { FOCUS_MAX } else { focus - 1 }),
             (_, InputAction::Down) => self.focus.set((focus + 1) % (FOCUS_MAX + 1)),
-            (_, InputAction::Back) => self.focus.set(NO_FOCUS),
             // 焦点在转盘上按确定就返回，按钮上按确定就执行动作
             (0, InputAction::Ok) => {
                 self.focus.set(NO_FOCUS);
