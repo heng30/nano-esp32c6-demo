@@ -53,6 +53,7 @@ nanoESP32-C6（MuseLab v1.0），模组为 `ESP32-C6-WROOM-1-N16`（芯片 rev v
 | `ssd1306-oled-secondary-screen/` | 同一块屏当桌面副屏：USB CDC / 板载 CH343 的 UART0 / WiFi（板子作 TCP 服务端）三条链路收上位机推来的 128×64 帧（8×4 格），`RGB565 → 1 bit` 用 4×4 Bayer 抖动，逐块刷两页 | [链接](ssd1306-oled-secondary-screen/README.md) |
 | `step-motor-28byj-48/` | 28BYJ-48 步进电机经 ULN2003APG 驱动，每 100ms 一步，半步 8 拍与整步 4 拍轮流，IN1–IN4 = GPIO20–23 | [链接](step-motor-28byj-48/README.md) |
 | `b103267-2-axis-joystick/` | B103267 双轴摇杆（PS2 摇杆 / KY-023）：VRX=GPIO0 / VRY=GPIO1 走 ADC1，SW=GPIO18 内部上拉，模块供电接 3V3 | [链接](b103267-2-axis-joystick/README.md) |
+| `hw-040-rotary-encoder/` | HW-040 旋转编码器（EC11 / KY-040 同族）：CLK=GPIO0 / DT=GPIO1 两相正交轮询解码，SW=GPIO18 内部上拉，每格与每次按压各打一行 | [链接](hw-040-rotary-encoder/README.md) |
 | `qapass-1602a-lcd/` | 1602A 字符屏，HD44780 4 位并行 | [链接](qapass-1602a-lcd/README.md) |
 | `ble-server/` | BLE GATT server，`trouble-host` + `esp-radio`，二进制名 `server` | 无需外设 |
 | `bilibili-follower/` | WiFi STA + 手写 HTTPS（`embedded-tls`），每分钟打印 B 站某 UP 主的粉丝数 | [链接](bilibili-follower/README.md) |

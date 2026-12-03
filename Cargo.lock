@@ -3479,6 +3479,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "hw-040-rotary-encoder"
+version = "0.1.0"
+dependencies = [
+ "defmt 1.2.0",
+ "embassy-executor",
+ "embassy-time",
+ "esp-bootloader-esp-idf",
+ "esp-hal",
+ "esp-rtos",
+ "panic-rtt-target",
+ "rtt-target",
+]
+
+[[package]]
 name = "hybrid-array"
 version = "0.4.15"
 source = "registry+https://github.com/rust-lang/crates.io-index"
