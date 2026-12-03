@@ -29,7 +29,7 @@ use esp_hal::{
     analog::adc::{Adc, AdcConfig, Attenuation},
     clock::CpuClock,
     delay::Delay,
-    dma_tx_buffer,
+    dma_tx_stream_buffer,
     gpio::{Input, InputConfig, Level, Output, OutputConfig, Pull},
     rng::Rng,
     spi::master::{Config as SpiConfig, Spi},
@@ -138,9 +138,8 @@ async fn main(_spawner: Spawner) -> ! {
     }
 
     // MAX98357A（BCLK=GPIO4 / LRC=GPIO5 / DIN=GPIO6）与 INMP441（SD=GPIO7）共用 I2S0，
-    // 实例由 `audio` 在放 / 录开始时现建现丢，这里只准备两块播放缓冲
-    let playing = dma_tx_buffer!(player::CHUNK).expect("dma tx buffer allocation failed");
-    let spare = dma_tx_buffer!(player::CHUNK).expect("dma tx buffer allocation failed");
+    // 实例由 `audio` 在放 / 录开始时现建现丢，这里只准备那圈播放缓冲
+    let audio = dma_tx_stream_buffer!(player::RING, player::DESC);
 
     let mut usb = UsbSerialJtag::new(peripherals.USB_DEVICE).into_async();
 
@@ -151,7 +150,7 @@ async fn main(_spawner: Spawner) -> ! {
 
     join4(
         ui_loop(display, joystick),
-        player::run(playing, spare, seed),
+        player::run(audio, seed),
         recorder::run(),
         link::serve(&mut usb),
     )

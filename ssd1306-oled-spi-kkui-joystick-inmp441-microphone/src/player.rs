@@ -1,7 +1,8 @@
-//! MP3 播放：从卡上流式读、ThreePM 定点解码、I2S 双缓冲送 MAX98357A。
+//! MP3 / WAV 播放：从卡上流式读、ThreePM 定点解码、I2S 环形 DMA 送 MAX98357A。
 //!
-//! 双缓冲的道理和 `max-98357a-amp` 一样：一块在 DMA 里播的同时把下一块解出来，
-//! 解码（几十毫秒）压在播放时间（几百毫秒）里，块与块之间才没有静音空档。
+//! 一整首只 `write` 一次：`dma_tx_stream_buffer!` 的环被 DMA 循环取用，我们只管往后
+//! 推数据。这样 BCLK 全程不停，不再有换块时 `tx_stop` + `reset_tx` 造成的「噗 / 喀」，
+//! 也不再要求每块的解码时间压进这块缓冲的播放时间里——跟不上只是把环占满后等一等。
 
 use core::sync::atomic::{AtomicBool, Ordering};
 
@@ -11,7 +12,7 @@ use embassy_time::{Duration, Timer};
 use embedded_sdmmc::ShortFileName;
 use esp_hal::{
     Async,
-    dma::DmaTxBuf,
+    dma::DmaTxStreamBuf,
     i2s::master::{Channels, DataFormat, I2sTx, UnitConfig},
     time::Rate,
 };
@@ -22,11 +23,11 @@ use crate::{
     shared::Shared,
 };
 
-/// 一块 DMA 缓冲的字节数：44.1 kHz 立体声下约 0.19 s，16 kHz 立体声下约 0.51 s。
-pub const CHUNK: usize = 32 * 1024;
+/// I2S 环形 DMA 缓冲的字节数：44.1 kHz 立体声下约 0.37 s，16 kHz 立体声下约 1.0 s。
+pub const RING: usize = 64 * 1024;
+/// 每个 DMA 描述符的字节数（硬件上限 4095）：越小，DMA 让出空间的粒度越细。
+pub const DESC: usize = 4095;
 
-/// 块首尾各衰落的 16 bit 立体声帧数，用来掩盖换块时 I2S 停时钟的空洞。
-const FADE_SAMPLES: usize = 16;
 /// 一次从卡上读多少字节。
 const READ: usize = 8 * 1024;
 /// 喂给 ThreePM 的分片大小，与它内部 2048 字节的环缓冲对齐。
@@ -35,6 +36,8 @@ const FEED: usize = 512;
 const MAX_FRAME_BYTES: usize = 1152 * 2 * 2;
 /// 单声道源复制成左右两路后的每帧上限。
 const MAX_MONO_BYTES: usize = MAX_FRAME_BYTES * 2;
+/// 一次推进环形缓冲的 PCM 字节数上限，等于单声道源摊成两路后的一帧。
+const STAGE: usize = MAX_MONO_BYTES;
 /// 递交 I2S 的一帧（左右各 16 bit）。
 const OUT_FRAME_BYTES: u64 = 4;
 /// I2S 构造时的采样率占位，真值在第一帧 MP3 头解出来后重配。
@@ -159,11 +162,11 @@ pub fn stop() {
 static SOURCE: Shared<Source> = Shared::new(Source::new());
 /// 一个 MP3 帧的 16 bit PCM。
 static PCM: Shared<[i16; MAX_FRAME_BYTES / 2]> = Shared::new([0; MAX_FRAME_BYTES / 2]);
+/// 一帧 PCM 的字节镜像：往这里填一次，就推进环一次（`Shared` 借不出长引用）。
+static STAGE_BUF: Shared<[u8; STAGE]> = Shared::new([0; STAGE]);
 
-pub async fn run(playing: DmaTxBuf, spare: DmaTxBuf, seed: u32) -> ! {
+pub async fn run(mut audio: DmaTxStreamBuf, seed: u32) -> ! {
     let mut seed = seed;
-    let mut playing = playing;
-    let mut spare = spare;
     let mut name = CMD.wait().await;
     loop {
         // 录音占着 I2S 时先等着：正常流程进录音页就会停播放，这里只是兜底
@@ -178,7 +181,7 @@ pub async fn run(playing: DmaTxBuf, spare: DmaTxBuf, seed: u32) -> ! {
         if let Some(next) = CMD.try_take() {
             name = next;
         }
-        (playing, spare) = play_once(playing, spare, name).await;
+        (audio) = play_once(audio, name).await;
         crate::audio::tx_released();
 
         // 录音把播放停了：交还 I2S 后就在这儿等新的指令
@@ -308,41 +311,22 @@ fn set_pos(sent: u64, src_frame: u32, smp_frame: u32) {
     NOW.with(|now| now.pos = pos as u32);
 }
 
-/// 放一首；播完、卡住或收到停止标志就返回（连同两块缓冲）。
+/// 把 [`STAGE_BUF`] 里 `from` 起的 `len` 字节推给 `push`，返回真正推进去的字节数。
 ///
-/// I2S 实例在这里现建现丢：录时要拿同一个外设，两者不能共存（见 [`crate::audio`]）。
-/// 设好本次递交的长度，并把首尾各 `FADE_SAMPLES` 帧衰落到 0。
-///
-/// 每换一块 esp-hal 都要 `tx_stop` + `reset_tx`，I2S 会停约 100 µs；直接从上一个
-/// 样本跳到新块首样本就是一声「喀」。首尾归零后交界处没有台阶，只剩一次听不出
-/// 来的凹陷。
-fn arm(buf: &mut DmaTxBuf, len: usize) {
-    buf.set_length(len);
-    let slice = &mut buf.as_mut_slice()[..len];
-    let frames = len / 4;
-    let n = FADE_SAMPLES.min(frames / 2);
-    for i in 0..n {
-        let gain = (i * 256 / n) as i32;
-        for pos in [i * 4, (frames - 1 - i) * 4] {
-            for ch in 0..2 {
-                let at = pos + ch * 2;
-                let v = i16::from_le_bytes([slice[at], slice[at + 1]]) as i32 * gain / 256;
-                slice[at..at + 2].copy_from_slice(&(v as i16).to_le_bytes());
-            }
-        }
-    }
+/// `Shared` 借不出长引用，所以推的动作必须在闭包里做（DMA 的 `push` 自己会跨描述符）。
+fn push_stage(push: impl FnOnce(&[u8]) -> usize, from: usize, len: usize) -> usize {
+    STAGE_BUF.with(|stage| push(&stage[from..from + len]))
 }
 
-async fn play_once(
-    mut playing: DmaTxBuf,
-    mut spare: DmaTxBuf,
-    name: ShortFileName,
-) -> (DmaTxBuf, DmaTxBuf) {
+/// 放一首；播完、卡住或收到停止标志就返回（连同那块环形缓冲）。
+///
+/// I2S 实例在这里现建现丢：录时要拿同一个外设，两者不能共存（见 [`crate::audio`]）。
+async fn play_once(audio: DmaTxStreamBuf, name: ShortFileName) -> DmaTxStreamBuf {
     let mut tx = crate::audio::open_tx(i2s_config());
     let title = Name::from_short(&name);
     let Ok(file) = card::open(name) else {
         warn!("open failed: {}", title.as_str());
-        return (playing, spare);
+        return audio;
     };
     let total = card::size(&file);
     NOW.with(|now| {
@@ -356,7 +340,7 @@ async fn play_once(
     info!("playback started: {} ({} bytes)", title.as_str(), total);
 
     if name.extension().eq_ignore_ascii_case(b"WAV") {
-        return play_wav(tx, playing, spare, file, title).await;
+        return play_wav(tx, audio, file, title).await;
     }
 
     let mut decoder = EasyMode::new();
@@ -369,16 +353,14 @@ async fn play_once(
         if !progressed && eof && decoder.buffer_used() == 0 {
             warn!("no decodable frame");
             let _ = card::close(file);
-            return (playing, spare);
+            return audio;
         }
         if STOP.load(Ordering::Relaxed) {
             let _ = card::close(file);
-            return (playing, spare);
+            return audio;
         }
     }
     let mut mono = false;
-    // 已递交 I2S 的 PCM 字节数，进度按它算
-    let mut sent = 0u64;
     // 每帧的源字节数与每声道样本数，把已递交的 PCM 换回源字节用
     let mut src_frame = 0u32;
     let mut smp_frame = 0u32;
@@ -414,60 +396,17 @@ async fn play_once(
         }
     }
 
-    let Some(filled) = decode_chunk(&mut decoder, &file, &mut playing, mono) else {
-        let _ = card::close(file);
-        return (playing, spare);
-    };
-    arm(&mut playing, filled);
-    let mut transfer = match tx.write(playing) {
-        Ok(transfer) => transfer,
-        Err((_error, _back, buf)) => {
-            let _ = card::close(file);
-            return (buf, spare);
-        }
-    };
-    sent += filled as u64;
-    set_pos(sent, src_frame, smp_frame);
-
-    loop {
-        // DMA 在播 playing，同时把下一块解进 spare
-        let next = decode_chunk(&mut decoder, &file, &mut spare, mono);
-
-        let (result, back, done) = transfer.wait_async().await;
-        if result.is_err() {
-            warn!("i2s dma failed");
-        }
-        tx = back;
-        playing = done;
-
-        // 暂停：当前块已经播完，不开下一块就是静音，DMA 不会重复最后一块
-        while PAUSED.load(Ordering::Relaxed) && !STOP.load(Ordering::Relaxed) {
-            Timer::after(Duration::from_millis(20)).await;
-        }
-
-        let Some(filled) = next else {
-            break;
-        };
-        if STOP.load(Ordering::Relaxed) {
-            break;
-        }
-
-        arm(&mut spare, filled);
-        core::mem::swap(&mut playing, &mut spare);
-        transfer = match tx.write(playing) {
-            Ok(transfer) => transfer,
-            Err((_error, _back, buf)) => {
-                playing = buf;
-                break;
-            }
-        };
-        sent += filled as u64;
-        set_pos(sent, src_frame, smp_frame);
-    }
+    let audio = stream(
+        tx,
+        audio,
+        || stage_frame(&mut decoder, &file, mono),
+        |sent| set_pos(sent, src_frame, smp_frame),
+    )
+    .await;
     if card::close(file).is_err() {
         warn!("close failed: {}", title.as_str());
     }
-    (playing, spare)
+    audio
 }
 
 /// 一块 WAV 源数据。
@@ -540,43 +479,39 @@ fn wav_info(file: &File) -> Option<WavInfo> {
     None
 }
 
-/// 从卡上读一段 PCM 进 DMA 缓冲；单声道复制成左右两路。返回写入字节数，0 表示读完。
-fn fill_wav(file: &File, buf: &mut DmaTxBuf, channels: u16, remaining: &mut u32) -> usize {
+/// 从卡上读一帧 PCM 进 [`STAGE_BUF`]；单声道复制成左右两路。返回字节数，0 表示读完。
+fn stage_wav(file: &File, channels: u16, remaining: &mut u32) -> usize {
     let mono = channels == 1;
-    let cap = buf.as_mut_slice().len();
-    let mut filled = 0usize;
+    // 单声道一个样本要摊成 4 字节，读多少由 STAGE 的容量倒推
+    let room = if mono { STAGE / 2 } else { STAGE };
+    let want = room.min(*remaining as usize) & !3;
+    if want == 0 {
+        return 0;
+    }
+    let n = WAV_SOURCE.with(|source| match card::read(file, &mut source[..want]) {
+        Ok(n) => n,
+        Err(reason) => {
+            warn!("wav read failed: {}", reason);
+            0
+        }
+    });
+    if n == 0 {
+        *remaining = 0;
+        return 0;
+    }
+    *remaining -= n as u32;
+    if n < want {
+        warn!(
+            "wav short read: {} of {} (remaining {})",
+            n, want, *remaining
+        );
+        *remaining = 0;
+    }
     WAV_SOURCE.with(|source| {
-        while filled < cap && *remaining > 0 {
-            // 单声道一个样本要摊成 4 字节，读多少由剩余空间倒推
-            let room = if mono {
-                (cap - filled) / 2
-            } else {
-                cap - filled
-            };
-            let want = READ.min(room).min(*remaining as usize) & !3;
-            if want == 0 {
-                break;
-            }
-            let n = match card::read(file, &mut source[..want]) {
-                Ok(0) => {
-                    *remaining = 0;
-                    break;
-                }
-                Ok(n) => n,
-                Err(reason) => {
-                    warn!("wav read failed: {}", reason);
-                    *remaining = 0;
-                    break;
-                }
-            };
-            *remaining -= n as u32;
-            let samples = n / 2;
-            let target = &mut buf.as_mut_slice()[filled..];
+        STAGE_BUF.with(|stage| {
             if mono {
-                // 按实际摊出去的帧数记账：源切片和 dst 长度一旦不配平，跳过没写的区域
-                // 就会把上一首留在 DMA 缓冲里的数据播出去
-                let mut written = 0usize;
-                for (dst, src) in target
+                let written = n / 2;
+                for (dst, src) in stage
                     .as_chunks_mut::<4>()
                     .0
                     .iter_mut()
@@ -586,44 +521,130 @@ fn fill_wav(file: &File, buf: &mut DmaTxBuf, channels: u16, remaining: &mut u32)
                     dst[1] = src[1];
                     dst[2] = src[0];
                     dst[3] = src[1];
-                    written += 1;
                 }
-                debug_assert_eq!(written, samples);
-                filled += written * 4;
+                written * 4
             } else {
-                target[..n].copy_from_slice(&source[..n]);
-                filled += n;
+                stage[..n].copy_from_slice(&source[..n]);
+                n
             }
-            if n < want {
-                warn!(
-                    "wav short read: {} of {} (remaining {})",
-                    n, want, *remaining
-                );
-                *remaining = 0;
+        })
+    })
+}
+
+/// 把 PCM 一段段推进环形缓冲，直到 `next` 返回 0 或收到停止标志；返回那块缓冲。
+///
+/// `next` 每调一次就往 [`STAGE_BUF`] 填一帧并返回字节数，`pos` 拿已递交的字节数更新进度。
+/// 先把环填满再交给 DMA，之后一直是「推→环满就等描述符空出来」，中途不碰 I2S 时钟。
+async fn stream(
+    tx: I2sTx<'static, Async>,
+    mut audio: DmaTxStreamBuf,
+    mut next: impl FnMut() -> usize,
+    mut pos: impl FnMut(u64),
+) -> DmaTxStreamBuf {
+    let mut from = 0usize;
+    let mut pending = 0usize;
+    let mut sent = 0u64;
+    loop {
+        if pending == 0 {
+            pending = next();
+            from = 0;
+            if pending == 0 {
                 break;
             }
         }
-    });
-    filled
+        let pushed = push_stage(|stage| audio.push(stage), from, pending);
+        if pushed == 0 {
+            break;
+        }
+        from += pushed;
+        pending -= pushed;
+        sent += pushed as u64;
+    }
+    if sent == 0 {
+        warn!("no decodable pcm");
+        return reset_ring(audio);
+    }
+    let mut transfer = match tx.write(audio) {
+        Ok(transfer) => transfer,
+        Err((_error, _back, buf)) => return reset_ring(buf),
+    };
+    pos(sent);
+
+    loop {
+        if STOP.load(Ordering::Relaxed) {
+            break;
+        }
+        // 暂停：往环里灌静音，让 DMA 一直有数据。不能只停掉推送——环被抽空时 DMA 会停机，
+        // 而这套流式 API 没有原地重启的入口，只能重新 `write` 一整块缓冲
+        while PAUSED.load(Ordering::Relaxed) && !STOP.load(Ordering::Relaxed) {
+            if pending > 0 {
+                let pushed = push_stage(|stage| transfer.push(stage), from, pending);
+                from += pushed;
+                pending -= pushed;
+                sent += pushed as u64;
+                pos(sent);
+            } else {
+                STAGE_BUF.with(|stage| stage.fill(0));
+                if push_stage(|stage| transfer.push(stage), 0, STAGE) == 0 {
+                    Timer::after(Duration::from_millis(10)).await;
+                }
+            }
+        }
+
+        if pending == 0 {
+            pending = next();
+            from = 0;
+            if pending == 0 {
+                // 源放完：等环里剩下的音播完再撒手，否则尾部那 0.37 s 会被截掉
+                while !transfer.is_done() {
+                    if transfer.wait_for_available_async().await.is_err() {
+                        break;
+                    }
+                }
+                break;
+            }
+        }
+        let pushed = push_stage(|stage| transfer.push(stage), from, pending);
+        from += pushed;
+        pending -= pushed;
+        sent += pushed as u64;
+        pos(sent);
+        // 环满：等 DMA 吃掉一个描述符再接着推；报错说明环已被抽空
+        if pushed == 0 && transfer.wait_for_available_async().await.is_err() {
+            warn!("i2s stream drained early");
+            break;
+        }
+    }
+
+    let (_tx, audio) = transfer.stop();
+    reset_ring(audio)
+}
+
+/// 把环的内部游标（`pre_filled` 与描述符索引）清回初始；换下一首前必须调。
+///
+/// `split` + `new` 等价于重新构造。不清的话下一首的预填会从上一首留下的末尾游标开始，
+/// 一个字节也推不进去（表现就是「切歌后一声不出、立刻跳到下一首」）。
+fn reset_ring(audio: DmaTxStreamBuf) -> DmaTxStreamBuf {
+    let (descriptors, buffer) = audio.split();
+    DmaTxStreamBuf::new(descriptors, buffer).expect("ring rebuild")
 }
 
 /// 放一个 WAV；播完、卡住或收到停止标志就返回。
 async fn play_wav(
     mut tx: I2sTx<'static, Async>,
-    mut playing: DmaTxBuf,
-    mut spare: DmaTxBuf,
+    audio: DmaTxStreamBuf,
     file: File,
     title: Name,
-) -> (DmaTxBuf, DmaTxBuf) {
+) -> DmaTxStreamBuf {
     let Some(info) = wav_info(&file) else {
         warn!("wav: unsupported header ({})", title.as_str());
         let _ = card::close(file);
-        return (playing, spare);
+        return audio;
     };
     if (info.channels != 1 && info.channels != 2) || info.rate == 0 {
         warn!("wav: bad format ({})", title.as_str());
         let _ = card::close(file);
-        return (playing, spare);
+        return audio;
     }
     let bytes_per_ms = info.channels as u64 * 2 * info.rate as u64 / 1000;
     let dur_ms = (info.data_len as u64)
@@ -647,60 +668,21 @@ async fn play_wav(
     }
     if card::seek(&file, info.data_offset).is_err() {
         let _ = card::close(file);
-        return (playing, spare);
+        return audio;
     }
 
     let mut remaining = info.data_len;
-    let mut sent = 0u64;
-    let filled = fill_wav(&file, &mut playing, info.channels, &mut remaining);
-    if filled == 0 {
-        let _ = card::close(file);
-        return (playing, spare);
-    }
-    arm(&mut playing, filled);
-    let mut transfer = match tx.write(playing) {
-        Ok(transfer) => transfer,
-        Err((_error, _back, buf)) => {
-            let _ = card::close(file);
-            return (buf, spare);
-        }
-    };
-    sent += filled as u64;
-    set_wav_pos(sent, info.channels);
-
-    loop {
-        let next = fill_wav(&file, &mut spare, info.channels, &mut remaining);
-
-        let (result, back, done) = transfer.wait_async().await;
-        if result.is_err() {
-            warn!("i2s dma failed");
-        }
-        tx = back;
-        playing = done;
-
-        while PAUSED.load(Ordering::Relaxed) && !STOP.load(Ordering::Relaxed) {
-            Timer::after(Duration::from_millis(20)).await;
-        }
-        if next == 0 || STOP.load(Ordering::Relaxed) {
-            break;
-        }
-
-        arm(&mut spare, next);
-        core::mem::swap(&mut playing, &mut spare);
-        transfer = match tx.write(playing) {
-            Ok(transfer) => transfer,
-            Err((_error, _back, buf)) => {
-                playing = buf;
-                break;
-            }
-        };
-        sent += next as u64;
-        set_wav_pos(sent, info.channels);
-    }
+    let audio = stream(
+        tx,
+        audio,
+        || stage_wav(&file, info.channels, &mut remaining),
+        |sent| set_wav_pos(sent, info.channels),
+    )
+    .await;
     if card::close(file).is_err() {
         warn!("close failed: {}", title.as_str());
     }
-    (playing, spare)
+    audio
 }
 
 /// 把已递交的 PCM 字节换算回已播的源字节：单声道源被摊成两路，所以只算一半。
@@ -708,75 +690,61 @@ fn set_wav_pos(sent: u64, channels: u16) {
     NOW.with(|now| now.pos = (sent * channels as u64 / 2) as u32);
 }
 
-/// 解一块到 `buf`，返回写入字节数；没有更多数据时返回 `None`。
+/// 解一帧 MP3 到 [`STAGE_BUF`]，返回字节数；没有更多数据时返回 0。
 ///
-/// 读写缓冲都在静态区（[`SOURCE`] / [`PCM`]），因为这个函数被异步任务调用。
-fn decode_chunk(
-    decoder: &mut EasyMode,
-    file: &File,
-    buf: &mut DmaTxBuf,
-    mono: bool,
-) -> Option<usize> {
-    let mut filled = 0;
-    let frame_bytes = if mono {
-        MAX_MONO_BYTES
-    } else {
-        MAX_FRAME_BYTES
-    };
+/// 读写缓冲都在静态区（[`SOURCE`] / [`PCM`] / [`STAGE_BUF`]），因为本函数被异步任务调用。
+fn stage_frame(decoder: &mut EasyMode, file: &File, mono: bool) -> usize {
     PCM.with(|pcm| {
         SOURCE.with(|source| {
-            while filled + frame_bytes <= CHUNK {
-                if STOP.load(Ordering::Relaxed) {
-                    break;
-                }
+            loop {
                 let progress = source.pump(decoder, file);
                 if !decoder.mp3_decode_ready() {
                     if source.eof && decoder.buffer_used() == 0 {
-                        break;
+                        return 0;
                     }
                     // 既喂不进去也解不出来就认栽，免得死循环
                     if !progress && source.eof {
-                        break;
+                        return 0;
                     }
                     continue;
                 }
 
                 let Ok(samples) = decoder.decode(&mut pcm[..]) else {
-                    break;
+                    return 0;
                 };
-                if mono {
-                    // 一路样本写两次，左右声道一样，播放速度才与文件一致
-                    let target = &mut buf.as_mut_slice()[filled..filled + samples * 4];
-                    for (dst, src) in target
-                        .as_chunks_mut::<4>()
-                        .0
-                        .iter_mut()
-                        .zip(pcm[..samples].iter())
-                    {
-                        let bytes = src.to_le_bytes();
-                        dst[0] = bytes[0];
-                        dst[1] = bytes[1];
-                        dst[2] = bytes[0];
-                        dst[3] = bytes[1];
+                return STAGE_BUF.with(|stage| {
+                    if mono {
+                        // 一路样本写两次，左右声道一样，播放速度才与文件一致
+                        let target = &mut stage[..samples * 4];
+                        for (dst, src) in target
+                            .as_chunks_mut::<4>()
+                            .0
+                            .iter_mut()
+                            .zip(pcm[..samples].iter())
+                        {
+                            let bytes = src.to_le_bytes();
+                            dst[0] = bytes[0];
+                            dst[1] = bytes[1];
+                            dst[2] = bytes[0];
+                            dst[3] = bytes[1];
+                        }
+                        samples * 4
+                    } else {
+                        let target = &mut stage[..samples * 2];
+                        for (dst, src) in target
+                            .as_chunks_mut::<2>()
+                            .0
+                            .iter_mut()
+                            .zip(pcm[..samples].iter())
+                        {
+                            *dst = src.to_le_bytes();
+                        }
+                        samples * 2
                     }
-                    filled += samples * 4;
-                } else {
-                    let target = &mut buf.as_mut_slice()[filled..filled + samples * 2];
-                    for (dst, src) in target
-                        .as_chunks_mut::<2>()
-                        .0
-                        .iter_mut()
-                        .zip(pcm[..samples].iter())
-                    {
-                        *dst = src.to_le_bytes();
-                    }
-                    filled += samples * 2;
-                }
+                });
             }
-        });
-    });
-
-    if filled == 0 { None } else { Some(filled) }
+        })
+    })
 }
 
 /// xorshift32：随机播放的种子推进；不用 RNG 外设，单线程下够用。

@@ -32,7 +32,7 @@ const POP_CHUNK: usize = 8192;
 const RING: usize = 32 * 1024;
 /// 标准 PCM WAV 头长度。
 const HEADER_LEN: u32 = 44;
-/// 等播放端交出 I2S 的最长时间（一块 DMA 缓冲 ≈ 0.19 s，留够余量）。
+/// 等播放端交出 I2S 的最长时间（收到 STOP 后播放端立刻停 DMA，这里留大余量炋住卡读停顿）。
 const TAKEOVER_MS: u32 = 500;
 
 /// 录音页读的实时状态。
