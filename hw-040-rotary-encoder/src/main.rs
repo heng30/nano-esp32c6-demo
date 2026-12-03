@@ -24,8 +24,11 @@ const TICK: Duration = Duration::from_millis(1);
 /// 按键电平连续这么多拍不变才算稳定（5 拍 = 5ms）。
 const DEBOUNCE_TICKS: u8 = 5;
 
-/// 一个卡位对应的四步相位变化次数；HW-040 是 4。
-const DETENT_STEPS: i16 = 4;
+/// 一个卡位对应的相位变化次数。
+///
+/// 手册按 4 步写（00→10→11→01→00），但这颗 HW-040 实测是半周期编码器：
+/// 一格只走过 2 步，照 4 步折算就变成拧两格才计一格。
+const DETENT_STEPS: i16 = 2;
 
 /// 相位跳变表：索引 = `上一拍状态 << 2 | 当前状态`，状态 = `CLK << 1 | DT`。
 /// 合法的相邻相位只差一位：手册《KY-040 Rotary encoder》§Encoding 里顺时针是 A(CLK) 先变
