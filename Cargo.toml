@@ -16,6 +16,7 @@ members = [
   "step-motor-28byj-48",
   "b103267-2-axis-joystick",
   "hw-040-rotary-encoder",
+  "touch-sensor-ttp223",
   "openc6-bios-rs",
   "minio-rs",
   "minio-rs/core",
