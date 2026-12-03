@@ -48,8 +48,10 @@ nanoESP32-C6（MuseLab v1.0），模组为 `ESP32-C6-WROOM-1-N16`（芯片 rev v
 | `ssd1306-oled-spi-kkui-fractal/` | 同一块屏用 `kk-ui-rs 0.5` 跑曼德博集合缩放动画：自绘页逐像素算分形，Q16.16 定点，4×4 Bayer 抖动压成 1 bit，16× 放大往返 96 秒，左上角叠放大倍数 | [链接](ssd1306-oled-spi-kkui-fractal/README.md) |
 | `ssd1306-oled-spi-kkui-folder/` | SSD1306 上的 microSD 文件管理器：文件夹 / 卡信息 / 恢复系统三入口，可新建、删除、看文本（带滚动条）、看 BMP、看文件信息；屏与卡共用 SPI2（SCLK=GPIO20 / MOSI=GPIO21） | [链接](ssd1306-oled-spi-kkui-folder/README.md) |
 | `ssd1306-oled-spi-kkui-mp3/` | SSD1306 上的 MP3 播放器：音乐 / 卡信息 / 设置三入口，列出卡上 `.mp3` 与子目录，选中就解码（`threepm` 定点）并走 I2S 送 MAX98357A；文件系统用 `embedded-sdmmc`（只认 8.3 短名，上位机上传时自动压短名）；屏与卡共用 SPI2（SCLK=GPIO20 / MOSI=GPIO21） | [链接](ssd1306-oled-spi-kkui-mp3/README.md) |
+| `ssd1306-oled-spi-kkui-joystick-mp3/` | 同上那份 MP3 播放器，但三个按键换成 B103267 双轴摇杆（上 / 下 / 左 / 右 + 按压确定），屏 CS / DC 因此挪到 GPIO10 / GPIO11、GPIO0 / GPIO1 让给摇杆两轴 ADC，VRX=GPIO0 / VRY=GPIO1 / SW=GPIO18 | [链接](ssd1306-oled-spi-kkui-joystick-mp3/README.md) |
 | `ssd1306-oled-secondary-screen/` | 同一块屏当桌面副屏：USB CDC / 板载 CH343 的 UART0 / WiFi（板子作 TCP 服务端）三条链路收上位机推来的 128×64 帧（8×4 格），`RGB565 → 1 bit` 用 4×4 Bayer 抖动，逐块刷两页 | [链接](ssd1306-oled-secondary-screen/README.md) |
 | `step-motor-28byj-48/` | 28BYJ-48 步进电机经 ULN2003APG 驱动，每 100ms 一步，半步 8 拍与整步 4 拍轮流，IN1–IN4 = GPIO20–23 | [链接](step-motor-28byj-48/README.md) |
+| `b103267-2-axis-joystick/` | B103267 双轴摇杆（PS2 摇杆 / KY-023）：VRX=GPIO0 / VRY=GPIO1 走 ADC1，SW=GPIO18 内部上拉，模块供电接 3V3 | [链接](b103267-2-axis-joystick/README.md) |
 | `qapass-1602a-lcd/` | 1602A 字符屏，HD44780 4 位并行 | [链接](qapass-1602a-lcd/README.md) |
 | `ble-server/` | BLE GATT server，`trouble-host` + `esp-radio`，二进制名 `server` | 无需外设 |
 | `bilibili-follower/` | WiFi STA + 手写 HTTPS（`embedded-tls`），每分钟打印 B 站某 UP 主的粉丝数 | [链接](bilibili-follower/README.md) |
