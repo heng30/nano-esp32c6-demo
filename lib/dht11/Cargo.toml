@@ -1,0 +1,9 @@
+[package]
+name = "dht11"
+version.workspace = true
+edition.workspace = true
+description = "Platform-agnostic Rust driver for the DHT11 temperature and humidity sensor (embedded-hal 1.0 port)"
+license = "MIT OR Apache-2.0"
+
+[dependencies]
+embedded-hal = { workspace = true }

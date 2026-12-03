@@ -1524,6 +1524,43 @@ dependencies = [
 ]
 
 [[package]]
+name = "dht11"
+version = "0.1.0"
+dependencies = [
+ "embedded-hal 1.0.0",
+]
+
+[[package]]
+name = "dht11-2"
+version = "0.1.0"
+dependencies = [
+ "defmt 1.2.0",
+ "dht11",
+ "embassy-executor",
+ "embassy-time",
+ "embedded-hal 1.0.0",
+ "esp-bootloader-esp-idf",
+ "esp-hal",
+ "esp-rtos",
+ "panic-rtt-target",
+ "rtt-target",
+]
+
+[[package]]
+name = "dht11-raw"
+version = "0.1.0"
+dependencies = [
+ "defmt 1.2.0",
+ "embassy-executor",
+ "embassy-time",
+ "esp-bootloader-esp-idf",
+ "esp-hal",
+ "esp-rtos",
+ "panic-rtt-target",
+ "rtt-target",
+]
+
+[[package]]
 name = "digest"
 version = "0.10.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"

@@ -54,6 +54,8 @@ nanoESP32-C6（MuseLab v1.0），模组为 `ESP32-C6-WROOM-1-N16`（芯片 rev v
 | `ssd1306-oled-secondary-screen/` | 同一块屏当桌面副屏：USB CDC / 板载 CH343 的 UART0 / WiFi（板子作 TCP 服务端）三条链路收上位机推来的 128×64 帧（8×4 格），`RGB565 → 1 bit` 用 4×4 Bayer 抖动，逐块刷两页 | [链接](ssd1306-oled-secondary-screen/README.md) |
 | `step-motor-28byj-48/` | 28BYJ-48 步进电机经 ULN2003APG 驱动，每 100ms 一步，半步 8 拍与整步 4 拍轮流，IN1–IN4 = GPIO20–23 | [链接](step-motor-28byj-48/README.md) |
 | `b103267-2-axis-joystick/` | B103267 双轴摇杆（PS2 摇杆 / KY-023）：VRX=GPIO0 / VRY=GPIO1 走 ADC1，SW=GPIO18 内部上拉，模块供电接 3V3 | [链接](b103267-2-axis-joystick/README.md) |
+| `dht11/` | DHT11 温湿度传感器（3 针 GND / VCC / DAT）：DAT=GPIO18 走自写单总线时序，每 2.5s 把温湿度打印到 RTT，校验和不对就报 `read failed` 下轮重试 | [链接](dht11/README.md) |
+| `dht11-2/` | 同一颗 DHT11、同一根 GPIO18，但时序不写在例子里，走本仓的 `lib/dht11`（crates.io `dht11 0.3.1` 的 embedded-hal 1.0 移植版），每 2.5s 打一行温湿度 | [链接](dht11-2/README.md) |
 | `hw-040-rotary-encoder/` | HW-040 旋转编码器（EC11 / KY-040 同族）：CLK=GPIO0 / DT=GPIO1 两相正交轮询解码，SW=GPIO18 内部上拉，每格与每次按压各打一行 | [链接](hw-040-rotary-encoder/README.md) |
 | `touch-sensor-ttp223/` | 3 针触摸开关模块（GND / VCC / SIG）：SIG=GPIO18，摸到出高电平；40ms 消抖后识别短按（切软件 TOG 自锁开关）/ 双击 / 长按（回跟随模式），板载 WS2812B（GPIO8）作指示灯 | 不做芯片型号识别（SIG 只是数字电平，读不出型号）；TOG 在固件里做，模块保持默认 momentary 输出 |
 | `qapass-1602a-lcd/` | 1602A 字符屏，HD44780 4 位并行 | [链接](qapass-1602a-lcd/README.md) |

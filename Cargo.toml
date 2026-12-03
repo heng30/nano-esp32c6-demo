@@ -15,6 +15,8 @@ members = [
   "qapass-1602a-lcd",
   "step-motor-28byj-48",
   "b103267-2-axis-joystick",
+  "dht11",
+  "dht11-2",
   "hw-040-rotary-encoder",
   "touch-sensor-ttp223",
   "openc6-bios-rs",
@@ -233,5 +235,6 @@ wayland-protocols-wlr = { version = "0.3", default-features = false, features = 
   "client",
 ] }
 
+dht11 = { path = "lib/dht11", default-features = false }
 screen-capture = { path = "lib/screen-capture", features = ["wayland"] }
 screen-capture-wayland-wlr = { path = "lib/screen-capture-wayland-wlr" }
