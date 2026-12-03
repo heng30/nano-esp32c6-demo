@@ -22,8 +22,11 @@ use crate::{
     shared::Shared,
 };
 
-/// 一块 DMA 缓冲的字节数：44.1 kHz 立体声下约 0.19 s。
+/// 一块 DMA 缓冲的字节数：44.1 kHz 立体声下约 0.19 s，16 kHz 立体声下约 0.51 s。
 pub const CHUNK: usize = 32 * 1024;
+
+/// 块首尾各衰落的 16 bit 立体声帧数，用来掩盖换块时 I2S 停时钟的空洞。
+const FADE_SAMPLES: usize = 16;
 /// 一次从卡上读多少字节。
 const READ: usize = 8 * 1024;
 /// 喂给 ThreePM 的分片大小，与它内部 2048 字节的环缓冲对齐。
@@ -308,6 +311,28 @@ fn set_pos(sent: u64, src_frame: u32, smp_frame: u32) {
 /// 放一首；播完、卡住或收到停止标志就返回（连同两块缓冲）。
 ///
 /// I2S 实例在这里现建现丢：录时要拿同一个外设，两者不能共存（见 [`crate::audio`]）。
+/// 设好本次递交的长度，并把首尾各 `FADE_SAMPLES` 帧衰落到 0。
+///
+/// 每换一块 esp-hal 都要 `tx_stop` + `reset_tx`，I2S 会停约 100 µs；直接从上一个
+/// 样本跳到新块首样本就是一声「喀」。首尾归零后交界处没有台阶，只剩一次听不出
+/// 来的凹陷。
+fn arm(buf: &mut DmaTxBuf, len: usize) {
+    buf.set_length(len);
+    let slice = &mut buf.as_mut_slice()[..len];
+    let frames = len / 4;
+    let n = FADE_SAMPLES.min(frames / 2);
+    for i in 0..n {
+        let gain = (i * 256 / n) as i32;
+        for pos in [i * 4, (frames - 1 - i) * 4] {
+            for ch in 0..2 {
+                let at = pos + ch * 2;
+                let v = i16::from_le_bytes([slice[at], slice[at + 1]]) as i32 * gain / 256;
+                slice[at..at + 2].copy_from_slice(&(v as i16).to_le_bytes());
+            }
+        }
+    }
+}
+
 async fn play_once(
     mut playing: DmaTxBuf,
     mut spare: DmaTxBuf,
@@ -393,7 +418,7 @@ async fn play_once(
         let _ = card::close(file);
         return (playing, spare);
     };
-    playing.set_length(filled);
+    arm(&mut playing, filled);
     let mut transfer = match tx.write(playing) {
         Ok(transfer) => transfer,
         Err((_error, _back, buf)) => {
@@ -427,7 +452,7 @@ async fn play_once(
             break;
         }
 
-        spare.set_length(filled);
+        arm(&mut spare, filled);
         core::mem::swap(&mut playing, &mut spare);
         transfer = match tx.write(playing) {
             Ok(transfer) => transfer,
@@ -548,23 +573,32 @@ fn fill_wav(file: &File, buf: &mut DmaTxBuf, channels: u16, remaining: &mut u32)
             let samples = n / 2;
             let target = &mut buf.as_mut_slice()[filled..];
             if mono {
+                // 按实际摊出去的帧数记账：源切片和 dst 长度一旦不配平，跳过没写的区域
+                // 就会把上一首留在 DMA 缓冲里的数据播出去
+                let mut written = 0usize;
                 for (dst, src) in target
                     .as_chunks_mut::<4>()
                     .0
                     .iter_mut()
-                    .zip(source[..samples].as_chunks::<2>().0.iter())
+                    .zip(source[..n].as_chunks::<2>().0.iter())
                 {
                     dst[0] = src[0];
                     dst[1] = src[1];
                     dst[2] = src[0];
                     dst[3] = src[1];
+                    written += 1;
                 }
-                filled += samples * 4;
+                debug_assert_eq!(written, samples);
+                filled += written * 4;
             } else {
                 target[..n].copy_from_slice(&source[..n]);
                 filled += n;
             }
             if n < want {
+                warn!(
+                    "wav short read: {} of {} (remaining {})",
+                    n, want, *remaining
+                );
                 *remaining = 0;
                 break;
             }
@@ -623,7 +657,7 @@ async fn play_wav(
         let _ = card::close(file);
         return (playing, spare);
     }
-    playing.set_length(filled);
+    arm(&mut playing, filled);
     let mut transfer = match tx.write(playing) {
         Ok(transfer) => transfer,
         Err((_error, _back, buf)) => {
@@ -651,7 +685,7 @@ async fn play_wav(
             break;
         }
 
-        spare.set_length(next);
+        arm(&mut spare, next);
         core::mem::swap(&mut playing, &mut spare);
         transfer = match tx.write(playing) {
             Ok(transfer) => transfer,
