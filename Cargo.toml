@@ -36,6 +36,7 @@ members = [
   "ssd1306-oled-spi-kkui-joystick-mp3",
   "ssd1306-oled-spi-kkui-joystick-inmp441-microphone",
   "ssd1306-oled-spi-kkui-hw-040-mp3",
+  "ssd1306-oled-spi-kkui-template",
   "ssd1306-oled-spi-mirui",
   "ssd1306-oled-secondary-screen",
   "secondary-screen-desktop",
