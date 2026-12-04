@@ -43,6 +43,7 @@ members = [
   "ssd1306-oled-spi-kkui-ir-nec",
   "ssd1306-oled-spi-kkui-hc-sr04",
   "ssd1306-oled-spi-kkui-lm35dz",
+  "ssd1306-oled-spi-kkui-sw-520d",
   "ssd1306-oled-spi-mirui",
   "ssd1306-oled-secondary-screen",
   "secondary-screen-desktop",
