@@ -6,7 +6,6 @@
 //! 加页面就往这里加条目：一个 `PageRoute` 静态 + 表项，再把路由登记进
 //! [`App::routes`] 供初始化校验。
 
-use defmt::info;
 use kk_ui::{
     App, BoolBinding, CustomPageHandler, Frame, HomeIcon, HomeItem, HomePage, InfoPage, InfoRow,
     InputAction, InputEvent, IntBinding, MenuAction, MenuItem, MenuPage, PageRoute, Phrase,
@@ -97,25 +96,11 @@ impl IrPage {
         let count = PRESETS.len() as i8;
         let pick = (self.pick.get() as i8 + delta).rem_euclid(count) as u8;
         self.pick.set(pick);
-        // TEMP: 确认摇杆上下真的改了选中项。
-        info!("pick={} {}", pick, PRESETS[pick as usize].label);
     }
 }
 
 impl CustomPageHandler for IrPage {
     fn on_input(&self, ui: &mut Runtime, _page: &'static PageRoute, event: InputEvent) {
-        // TEMP: 确认摇杆方向键有没有到自绘页。
-        info!(
-            "input {}",
-            match event.action {
-                InputAction::Up => "up",
-                InputAction::Down => "down",
-                InputAction::Left => "left",
-                InputAction::Right => "right",
-                InputAction::Ok => "ok",
-                InputAction::Back => "back",
-            }
-        );
         match event.action {
             InputAction::Up => self.step(1),
             InputAction::Down => self.step(-1),
@@ -182,7 +167,7 @@ impl CustomPageHandler for IrPage {
                     arc(frame, rx_cx, rx_cy, radius, RX_ARC);
                 }
             }
-            Phase::Idle | Phase::Failed => {}
+            Phase::Idle | Phase::Failed | Phase::External => {}
         }
 
         // 状态行只显示阶段。
@@ -191,6 +176,7 @@ impl CustomPageHandler for IrPage {
             Phase::Active => "SENDING",
             Phase::Done => "OK",
             Phase::Failed => "NO LINK",
+            Phase::External => "REMOTE",
         };
         let status_x = (width - frame.text_width(status) as i16) / 2;
         frame.draw_text(status_x + x_offset, 14, status);
@@ -208,6 +194,7 @@ impl CustomPageHandler for IrPage {
         if state.view.phase != Phase::Idle {
             frame.draw_text(2 + x_offset, 48, "RX");
             frame.draw_text(22 + x_offset, 48, hex_pair(&mut buf, state.view.recv));
+            frame.draw_text(70 + x_offset, 48, nec::label_of(state.view.recv.1));
         }
         frame.reset_clip();
     }

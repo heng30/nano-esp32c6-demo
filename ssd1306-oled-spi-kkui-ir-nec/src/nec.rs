@@ -4,7 +4,10 @@
 //! 预设键值和界面读的快照。界面拿 [`VIEW`] 画动画与十六进制文本。
 
 use defmt::{info, warn};
-use embassy_futures::join::join;
+use embassy_futures::{
+    join::join,
+    select::{Either, select},
+};
 use embassy_sync::{blocking_mutex::raw::CriticalSectionRawMutex, signal::Signal};
 use embassy_time::{Duration, with_timeout};
 use esp_hal::{
@@ -32,39 +35,125 @@ pub struct Preset {
     pub command: u8,
 }
 
-/// 轮流发送的预设键值。换一套遥控器就把这里改成它的地址与键值。
-pub const PRESETS: [Preset; 6] = [
+/// 这台 car MP3 遥控器（21 键 NEC，地址都是 0x00）的全部按键。
+///
+/// 码值取自通行的 car MP3 遥控器码表；其中 `CH-` / `CH` / `PREV` / `NEXT` / `PLAY` /
+/// `VOL+` / `EQ` / `3` / `4` 已在本机用 `nec heard` 实测确认，其余按键按同一张表填入。
+pub const PRESETS: [Preset; 21] = [
     Preset {
-        label: "POWER",
+        label: "CH-",
         address: 0x00,
         command: 0x45,
     },
     Preset {
-        label: "MODE",
+        label: "CH",
         address: 0x00,
         command: 0x46,
     },
     Preset {
-        label: "VOL+",
+        label: "CH+",
+        address: 0x00,
+        command: 0x47,
+    },
+    Preset {
+        label: "PREV",
         address: 0x00,
         command: 0x44,
     },
     Preset {
-        label: "VOL-",
+        label: "NEXT",
         address: 0x00,
         command: 0x40,
     },
     Preset {
-        label: "MUTE",
+        label: "PLAY",
         address: 0x00,
         command: 0x43,
     },
     Preset {
-        label: "TEST",
-        address: 0xFF,
-        command: 0x00,
+        label: "VOL-",
+        address: 0x00,
+        command: 0x07,
+    },
+    Preset {
+        label: "VOL+",
+        address: 0x00,
+        command: 0x15,
+    },
+    Preset {
+        label: "EQ",
+        address: 0x00,
+        command: 0x09,
+    },
+    Preset {
+        label: "0",
+        address: 0x00,
+        command: 0x16,
+    },
+    Preset {
+        label: "100+",
+        address: 0x00,
+        command: 0x19,
+    },
+    Preset {
+        label: "200+",
+        address: 0x00,
+        command: 0x0D,
+    },
+    Preset {
+        label: "1",
+        address: 0x00,
+        command: 0x0C,
+    },
+    Preset {
+        label: "2",
+        address: 0x00,
+        command: 0x18,
+    },
+    Preset {
+        label: "3",
+        address: 0x00,
+        command: 0x5E,
+    },
+    Preset {
+        label: "4",
+        address: 0x00,
+        command: 0x08,
+    },
+    Preset {
+        label: "5",
+        address: 0x00,
+        command: 0x1C,
+    },
+    Preset {
+        label: "6",
+        address: 0x00,
+        command: 0x5A,
+    },
+    Preset {
+        label: "7",
+        address: 0x00,
+        command: 0x42,
+    },
+    Preset {
+        label: "8",
+        address: 0x00,
+        command: 0x52,
+    },
+    Preset {
+        label: "9",
+        address: 0x00,
+        command: 0x4A,
     },
 ];
+
+/// 按命令码查这台遥控器的键名；不认识的码返回 `"?"`。
+pub fn label_of(command: u8) -> &'static str {
+    match PRESETS.iter().find(|preset| preset.command == command) {
+        Some(preset) => preset.label,
+        None => "?",
+    }
+}
 
 /// 接收缓冲区：2 块通道 RAM，96 个脉冲码（NEC 一帧 34 对 = 68 个码）。
 const RX_CODES: usize = 96;
@@ -96,6 +185,8 @@ pub enum Phase {
     Done,
     /// 没收到或内容对不上。
     Failed,
+    /// 收到的是外来遥控器的一帧（自己没发）。
+    External,
 }
 
 /// 界面每帧读的快照。
@@ -188,7 +279,38 @@ pub async fn worker(mut tx: Channel<'static, Async, Tx>, mut rx: Channel<'static
     info!("nec codec self-check done");
 
     loop {
-        let (address, command) = CMD.wait().await;
+        // 接收一直挂着：没有边沿时 RMT 会按空闲门限自己结束（拿到 1 个空码），
+        // 所以既能随时收下遥控器的帧，也不耽误自己的发送请求——`select` 抢到请求就把
+        // 接收 future 丢掉，通道由 esp-hal 的 RxGuard 在 drop 时停掉。
+        let request = match select(CMD.wait(), rx.receive(&mut rx_buf)).await {
+            Either::First(request) => Some(request),
+            Either::Second(Ok(count)) if count > 1 => {
+                match decode_capture(&rx_buf[..count]) {
+                    Some(recv) => {
+                        view.phase = Phase::External;
+                        view.recv = (recv.address, recv.command);
+                        VIEW.set(view);
+                        info!(
+                            "nec heard {} addr={:02X} cmd={:02X}",
+                            label_of(recv.command),
+                            recv.address,
+                            recv.command
+                        );
+                    }
+                    // 按住键时的重复帧（9000 + 2250 µs，没有载荷）走这里。
+                    None => info!("nec heard {} codes, not a NEC frame", count),
+                }
+                None
+            }
+            Either::Second(Ok(_)) => None,
+            Either::Second(Err(err)) => {
+                warn!("nec rx failed: {:?}", err);
+                None
+            }
+        };
+        let Some((address, command)) = request else {
+            continue;
+        };
         let sent = Frame { address, command };
 
         view.phase = Phase::Active;
@@ -231,13 +353,9 @@ pub async fn worker(mut tx: Channel<'static, Async, Tx>, mut rx: Channel<'static
             }
         };
 
-        let mut spans = [Span { high: false, us: 0 }; RX_SPANS];
-        let span_count = spans_of(&rx_buf[..count], &mut spans);
-        let mut pulses = [Pulse::default(); TX_CODES];
-        let pulse_count = ir_nec::pulses_from_spans(&spans[..span_count], &mut pulses);
-        info!("nec rx {} codes, {} pulse pairs", count, pulse_count);
+        info!("nec rx {} codes", count);
 
-        match ir_nec::decode(&pulses[..pulse_count]) {
+        match decode_capture(&rx_buf[..count]) {
             Some(recv) => {
                 view.recv = (recv.address, recv.command);
                 if recv == sent {
@@ -255,6 +373,14 @@ pub async fn worker(mut tx: Channel<'static, Async, Tx>, mut rx: Channel<'static
         }
         VIEW.set(view);
     }
+}
+
+/// 把一帧收到的 RMT 脉冲码解成 NEC 帧；结构或反码对不上返回 `None`。
+fn decode_capture(codes: &[PulseCode]) -> Option<Frame> {
+    let mut spans = [Span { high: false, us: 0 }; RX_SPANS];
+    let span_count = spans_of(codes, &mut spans);
+    let mut pulses = [Pulse::default(); TX_CODES];
+    ir_nec::decode_spans(&spans[..span_count], &mut pulses)
 }
 
 /// 把 RMT 收到的脉冲码摊成「电平 + 宽度」段，返回写入的段数。

@@ -147,9 +147,35 @@ pub fn decode(pulses: &[Pulse]) -> Option<Frame> {
 /// 直接按发射码表回解时又是正的，所以极性只能这么认。长段里漏出来的反向毛刺
 /// （一体接收头的 AGC 会漏几十到两百微秒）直接丢掉，不并进任何一段。
 pub fn pulses_from_spans(spans: &[Span], out: &mut [Pulse]) -> usize {
-    let Some(start) = spans.iter().position(|span| span.us >= LEAD_MIN_US) else {
-        return 0;
-    };
+    match spans.iter().position(|span| span.us >= LEAD_MIN_US) {
+        Some(start) => pair_from(spans, start, out),
+        None => 0,
+    }
+}
+
+/// 从一串电平段里解出一帧 NEC，引导段的位置与极性都由自己找。
+///
+/// 采集不一定从帧首开始（接收端是先挂上、再等遥控器按下去），前面常常有一段
+/// 4–12 ms 的空闲段，它比引导段短而已，但足够让「第一段长电平就是载波」的判断翻掉。
+/// 所以这里把每个超过引导门限的段都当一次候选起点试解。
+pub fn decode_spans(spans: &[Span], out: &mut [Pulse]) -> Option<Frame> {
+    let mut cursor = 0;
+    while let Some(offset) = spans[cursor..]
+        .iter()
+        .position(|span| span.us >= LEAD_MIN_US)
+    {
+        let start = cursor + offset;
+        let count = pair_from(spans, start, out);
+        if let Some(frame) = decode(&out[..count]) {
+            return Some(frame);
+        }
+        cursor = start + 1;
+    }
+    None
+}
+
+/// 从第 `start` 段开始（认定它是引导载波段）配对，返回写入的对数。
+fn pair_from(spans: &[Span], start: usize, out: &mut [Pulse]) -> usize {
     let mark_high = spans[start].high;
 
     let mut count = 0;
@@ -292,6 +318,27 @@ mod tests {
             Some(Frame {
                 address: 0x00,
                 command: 0x45
+            })
+        );
+    }
+
+    #[test]
+    fn leading_idle_before_leader_is_skipped() {
+        let pulses = encode(0x00, 0x45);
+        let spans = spans_of(&pulses, true);
+        // 前面垫 5 ms 空闲（接收端先挂上、遥控器过一会儿才按），比「第一段长电平」的门限长。
+        let mut shifted = [Span { high: false, us: 0 }; 2 * FRAME_PULSES];
+        shifted[0] = Span {
+            high: true,
+            us: 5_000,
+        };
+        shifted[1..].copy_from_slice(&spans[..spans.len() - 1]);
+        let mut buf = [Pulse::default(); FRAME_PULSES];
+        assert_eq!(
+            decode_spans(&shifted, &mut buf),
+            Some(Frame {
+                address: 0x00,
+                command: 0x45,
             })
         );
     }
