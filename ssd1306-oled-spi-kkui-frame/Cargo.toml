@@ -1,0 +1,18 @@
+[package]
+name = "ssd1306-oled-spi-kkui-frame"
+version.workspace = true
+edition.workspace = true
+description = "SSD1306 128×64 OLED + 火焰传感器 + kk-ui-rs：自绘页同步画火焰亮灭"
+
+[dependencies]
+esp-hal.workspace = true
+esp-rtos.workspace = true
+esp-bootloader-esp-idf.workspace = true
+embassy-executor.workspace = true
+defmt.workspace = true
+rtt-target.workspace = true
+panic-rtt-target.workspace = true
+static_cell.workspace = true
+ssd1306.workspace = true
+embedded-hal-bus.workspace = true
+kk-ui-rs.workspace = true
