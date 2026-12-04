@@ -7246,6 +7246,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "ssd1306-oled-spi-kkui-ir"
+version = "0.1.0"
+dependencies = [
+ "critical-section",
+ "defmt 1.2.0",
+ "embassy-executor",
+ "embassy-futures",
+ "embassy-sync 0.8.0",
+ "embassy-time",
+ "embedded-hal-bus",
+ "esp-bootloader-esp-idf",
+ "esp-hal",
+ "esp-rtos",
+ "kk-ui-rs",
+ "panic-rtt-target",
+ "rtt-target",
+ "ssd1306",
+ "static_cell",
+]
+
+[[package]]
 name = "ssd1306-oled-spi-kkui-joystick-inmp441-microphone"
 version = "0.1.0"
 dependencies = [
