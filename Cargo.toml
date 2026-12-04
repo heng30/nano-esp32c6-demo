@@ -38,6 +38,7 @@ members = [
   "ssd1306-oled-spi-kkui-hw-040-mp3",
   "ssd1306-oled-spi-kkui-template",
   "ssd1306-oled-spi-kkui-ir",
+  "ssd1306-oled-spi-kkui-ir-nec",
   "ssd1306-oled-spi-mirui",
   "ssd1306-oled-secondary-screen",
   "secondary-screen-desktop",
@@ -238,5 +239,6 @@ wayland-protocols-wlr = { version = "0.3", default-features = false, features = 
 ] }
 
 dht11 = { path = "lib/dht11", default-features = false }
+ir-nec = { path = "lib/ir-nec", default-features = false }
 screen-capture = { path = "lib/screen-capture", features = ["wayland"] }
 screen-capture-wayland-wlr = { path = "lib/screen-capture-wayland-wlr" }

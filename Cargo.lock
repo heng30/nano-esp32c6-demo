@@ -4359,6 +4359,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "ir-nec"
+version = "0.1.0"
+
+[[package]]
 name = "is_terminal_polyfill"
 version = "1.70.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -7259,6 +7263,28 @@ dependencies = [
  "esp-bootloader-esp-idf",
  "esp-hal",
  "esp-rtos",
+ "kk-ui-rs",
+ "panic-rtt-target",
+ "rtt-target",
+ "ssd1306",
+ "static_cell",
+]
+
+[[package]]
+name = "ssd1306-oled-spi-kkui-ir-nec"
+version = "0.1.0"
+dependencies = [
+ "critical-section",
+ "defmt 1.2.0",
+ "embassy-executor",
+ "embassy-futures",
+ "embassy-sync 0.8.0",
+ "embassy-time",
+ "embedded-hal-bus",
+ "esp-bootloader-esp-idf",
+ "esp-hal",
+ "esp-rtos",
+ "ir-nec",
  "kk-ui-rs",
  "panic-rtt-target",
  "rtt-target",
