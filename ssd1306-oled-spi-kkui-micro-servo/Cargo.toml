@@ -1,0 +1,19 @@
+[package]
+name = "ssd1306-oled-spi-kkui-micro-servo"
+version.workspace = true
+edition.workspace = true
+description = "SSD1306 128×64 OLED + 摇杆 + SG90 舵机 + kk-ui-rs：伺服页用摇杆 X 轴摆舵机，屏上同步画舵机"
+
+[dependencies]
+esp-hal.workspace = true
+esp-rtos.workspace = true
+esp-bootloader-esp-idf.workspace = true
+embassy-executor.workspace = true
+defmt.workspace = true
+rtt-target.workspace = true
+panic-rtt-target.workspace = true
+static_cell.workspace = true
+ssd1306.workspace = true
+embedded-hal-bus.workspace = true
+kk-ui-rs.workspace = true
+esp-hal-servo.workspace = true

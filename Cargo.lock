@@ -2430,6 +2430,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "esp-hal-servo"
+version = "0.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e49ae75051b2fdec8e481599390e093a1bc7c91128709dd05f335fc750a94446"
+dependencies = [
+ "esp-hal",
+ "log",
+]
+
+[[package]]
 name = "esp-hal-smartled"
 version = "0.18.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -7434,6 +7444,24 @@ dependencies = [
  "embedded-hal-bus",
  "esp-bootloader-esp-idf",
  "esp-hal",
+ "esp-rtos",
+ "kk-ui-rs",
+ "panic-rtt-target",
+ "rtt-target",
+ "ssd1306",
+ "static_cell",
+]
+
+[[package]]
+name = "ssd1306-oled-spi-kkui-micro-servo"
+version = "0.1.0"
+dependencies = [
+ "defmt 1.2.0",
+ "embassy-executor",
+ "embedded-hal-bus",
+ "esp-bootloader-esp-idf",
+ "esp-hal",
+ "esp-hal-servo",
  "esp-rtos",
  "kk-ui-rs",
  "panic-rtt-target",
