@@ -48,6 +48,7 @@ members = [
   "ssd1306-oled-spi-kkui-hydz",
   "ssd1306-oled-spi-kkui-tone",
   "ssd1306-oled-spi-kkui-micro-servo",
+  "ssd1306-oled-spi-kkui-dc-motor",
   "ssd1306-oled-spi-mirui",
   "ssd1306-oled-secondary-screen",
   "secondary-screen-desktop",
