@@ -119,7 +119,7 @@ impl CustomPageHandler for Servo {
         frame.set_clip(clip_x, 0, clip_width, height as u16);
         let left = x_offset;
 
-        // 摆动范围：0–90° 的弧，转臂顶端沿着它走（舵机的真实行程就这么大）。
+        // 摆动范围：0–90° 的弧（以竖直为中心左右对称），转臂顶端沿着它走。
         let mut previous = arc_point(0);
         let mut step = ARC_STEP_DEG;
         while step <= TRAVEL_DEG {
@@ -147,17 +147,19 @@ impl CustomPageHandler for Servo {
     }
 }
 
-/// 摇杆 X 轴（-1000..=1000）折算成 0–180°：松手回中就是 90°。
+/// 摇杆 X 轴（-1000..=1000）折算成 0–90°：松手回中就是 45°。
 pub fn angle_from_x(x: i32) -> i32 {
     (x.clamp(-AXIS_FULL, AXIS_FULL) + AXIS_FULL) * TRAVEL_DEG / (2 * AXIS_FULL)
 }
 
-/// 角度在弧上的落点；0° 在左侧水平、90° 在正上方、180° 在右侧水平，与摇杆左右同向。
+/// 角度在弧上的落点；弧以竖直为中心左右对称：0° 在左水平、90° 在正上方、180° 在右水平。
+/// 也就是把 0–180° 平移到标准极角上再取点，与摇杆左右同向。
 fn arc_point(deg: i32) -> (i16, i16) {
     let radius = ARC_R as i32;
+    let angle = deg + (180 - TRAVEL_DEG) / 2;
     (
-        SHAFT_X - (radius * cos_milli(deg) / 1000) as i16,
-        SHAFT_Y - (radius * sin_milli(deg) / 1000) as i16,
+        SHAFT_X - (radius * cos_milli(angle) / 1000) as i16,
+        SHAFT_Y - (radius * sin_milli(angle) / 1000) as i16,
     )
 }
 
