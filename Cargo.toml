@@ -50,11 +50,13 @@ members = [
   "ssd1306-oled-spi-kkui-micro-servo",
   "ssd1306-oled-spi-kkui-dc-motor",
   "ssd1306-oled-spi-kkui-mqtt",
+  "ssd1306-oled-spi-kkui-zigbee",
   "ssd1306-oled-spi-mirui",
   "ssd1306-oled-secondary-screen",
   "secondary-screen-desktop",
   "mp3-desktop",
   "mqtt-desktop",
+  "zigbee-desktop",
 ]
 
 exclude = ["esp32c6-top50"]
@@ -106,6 +108,12 @@ kk-ui-rs = { version = "0.6", default-features = false, features = [
 slint = { version = "1.19", default-features = false }
 slint-build = { version = "1.19", default-features = false, features = [
   "default",
+] }
+
+# 纯 core 的 Zigbee 协议栈（sans-io：协议层不知道 radio 在哪）。
+# 板端与宿主机上位机共用同一套 NWK/APS/ZCL，宿主机额外开 std。
+panweave = { version = "0.5", default-features = false, features = [
+  "crypto-software",
 ] }
 
 embedded-hal = { version = "1.0", default-features = false }
@@ -238,6 +246,7 @@ image = { version = "0.25", default-features = false, features = ["png"] }
 thiserror = { version = "2.0", default-features = false, features = ["std"] }
 which = { version = "8.0", default-features = false, features = ["real-sys"] }
 serde_json = { version = "1.0", default-features = false, features = ["std"] }
+
 
 toml = { version = "1.2", default-features = false, features = [
   "std",

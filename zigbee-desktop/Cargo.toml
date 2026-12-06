@@ -1,0 +1,10 @@
+[package]
+name = "zigbee-desktop"
+version.workspace = true
+edition.workspace = true
+description = "ZigBee 上位机：板子当协调器，PC 侧跑虚拟路由器与端节点"
+
+[dependencies]
+clap.workspace = true
+serialport.workspace = true
+panweave = { workspace = true, features = ["std"] }

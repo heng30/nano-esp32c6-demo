@@ -39,13 +39,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "aes"
+version = "0.9.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "fc0fc36d7440d015b45468ba08a21e80e056ebbd014c611c6298bb7503e04bd1"
+dependencies = [
+ "cipher 0.5.2",
+ "cpubits",
+ "cpufeatures 0.3.1",
+]
+
+[[package]]
 name = "aes-gcm"
 version = "0.10.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "831010a0f742e1209b3bcea8fab6a8e149051ba6099432c8cb2cc117dec3ead1"
 dependencies = [
  "aead 0.5.2",
- "aes",
+ "aes 0.8.4",
  "cipher 0.4.4",
  "ctr 0.9.2",
  "ghash",
@@ -1041,7 +1052,17 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "773f3b9af64447d2ce9850330c473515014aa235e6a783b02db81ff39e4a3dad"
 dependencies = [
  "crypto-common 0.1.7",
- "inout",
+ "inout 0.1.4",
+]
+
+[[package]]
+name = "cipher"
+version = "0.5.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e8cf2a2c93cd704877c0858356ed03480ff301ee950b43f1cbe4573b088bfa6c"
+dependencies = [
+ "crypto-common 0.2.2",
+ "inout 0.2.6",
 ]
 
 [[package]]
@@ -1363,6 +1384,12 @@ name = "countme"
 version = "3.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7704b5fdd17b18ae31c4c1da5a2e0305a2bf17b5249300a9ee9ed7b72114c636"
+
+[[package]]
+name = "cpubits"
+version = "0.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "15b85f9c39137c3a891689859392b1bd49812121d0d61c9caf00d46ed5ce06ae"
 
 [[package]]
 name = "cpufeatures"
@@ -4749,6 +4776,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "inout"
+version = "0.2.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3a580c13f0ffc335ef42dd3f6b1a41b726051c5e1656d9a3aa6fddb3c5dfbbf9"
+dependencies = [
+ "hybrid-array",
+]
+
+[[package]]
 name = "input"
 version = "0.10.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6308,6 +6344,191 @@ dependencies = [
  "defmt 0.3.101",
  "portable-atomic",
  "rtt-target",
+]
+
+[[package]]
+name = "panweave"
+version = "0.5.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "50a430cc14638ac9cfbc82aafe7c619f8e4eb30c24490914f75b95cbbc0b244d"
+dependencies = [
+ "heapless 0.9.4",
+ "panweave-aps",
+ "panweave-bdb",
+ "panweave-codec",
+ "panweave-device-library",
+ "panweave-mac",
+ "panweave-nwk",
+ "panweave-runtime",
+ "panweave-security",
+ "panweave-storage",
+ "panweave-testkit",
+ "panweave-types",
+ "panweave-zcl",
+ "panweave-zdo",
+]
+
+[[package]]
+name = "panweave-aps"
+version = "0.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "74cefb9e14dbd06b68ec4a8bde09b1e34b645bf2665d60af75760e2c462a6b9a"
+dependencies = [
+ "heapless 0.9.4",
+ "panweave-codec",
+ "panweave-security",
+ "panweave-types",
+ "subtle",
+ "zeroize",
+]
+
+[[package]]
+name = "panweave-bdb"
+version = "0.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0a928a4865f2a44f259507bcde0a77de2737024ed0f3bd06f056efb4279a1511"
+dependencies = [
+ "heapless 0.9.4",
+ "panweave-aps",
+ "panweave-codec",
+ "panweave-device-library",
+ "panweave-types",
+ "panweave-zcl",
+]
+
+[[package]]
+name = "panweave-codec"
+version = "0.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e26bd4cccd3fceda4f0fc6c72e83a9c50311255c6378751ea5efafbf8baaeea1"
+dependencies = [
+ "panweave-types",
+]
+
+[[package]]
+name = "panweave-device-library"
+version = "0.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b606bfc06fea17522d4c72b568777a0b3ce123627b0dc7b0980d64233ec36aec"
+dependencies = [
+ "panweave-types",
+]
+
+[[package]]
+name = "panweave-mac"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0ff08d83b4faf8bc9f777022441802b688385eeeb0d5bd5dc79c202ca8e183c9"
+dependencies = [
+ "heapless 0.9.4",
+ "panweave-codec",
+ "panweave-types",
+]
+
+[[package]]
+name = "panweave-nwk"
+version = "0.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "488cc0b77b8771c65787cb00dd29cfad6eb34f6a05872048bfc9214da9f74f3f"
+dependencies = [
+ "heapless 0.9.4",
+ "panweave-codec",
+ "panweave-mac",
+ "panweave-security",
+ "panweave-types",
+]
+
+[[package]]
+name = "panweave-runtime"
+version = "0.5.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "606a9277ab1e278d78acd28a290a370ee13d88b68180880f35607991ed528a4e"
+dependencies = [
+ "heapless 0.9.4",
+ "panweave-aps",
+ "panweave-bdb",
+ "panweave-codec",
+ "panweave-mac",
+ "panweave-nwk",
+ "panweave-security",
+ "panweave-storage",
+ "panweave-types",
+ "panweave-zcl",
+ "panweave-zdo",
+]
+
+[[package]]
+name = "panweave-security"
+version = "0.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0f2a9d727c3a745d1fce4d60a58180d8f06e67e44dab929395b825dde38eb141"
+dependencies = [
+ "aes 0.9.4",
+ "cipher 0.5.2",
+ "heapless 0.9.4",
+ "panweave-codec",
+ "panweave-types",
+ "subtle",
+ "zeroize",
+]
+
+[[package]]
+name = "panweave-storage"
+version = "0.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "66aac1f3a9ab506054d4cd01719bb0426af39ccc152b923c7f7ff48cd7b6f0ef"
+dependencies = [
+ "heapless 0.9.4",
+ "panweave-types",
+]
+
+[[package]]
+name = "panweave-testkit"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5035573410853705b171aa198a5382319be235cc327cf7f2bfbb124d914b2670"
+dependencies = [
+ "heapless 0.9.4",
+ "panweave-mac",
+ "panweave-types",
+]
+
+[[package]]
+name = "panweave-types"
+version = "0.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "819332258d55afd6e028d00124b55b97f52f9b1e146ce206a8e9257bf6a2340e"
+dependencies = [
+ "heapless 0.9.4",
+ "rand_core 0.10.1",
+ "subtle",
+ "zeroize",
+]
+
+[[package]]
+name = "panweave-zcl"
+version = "0.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0eb0f915431287af77416ab4c78323c2c616f2a421d40a7b1089cccd80821be9"
+dependencies = [
+ "heapless 0.9.4",
+ "panweave-aps",
+ "panweave-codec",
+ "panweave-types",
+ "subtle",
+]
+
+[[package]]
+name = "panweave-zdo"
+version = "0.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d21a6d00f08d13fd7bc8ad445eaecc06e9105abf6d352d75502c5e91b813b1e6"
+dependencies = [
+ "heapless 0.9.4",
+ "panweave-aps",
+ "panweave-codec",
+ "panweave-nwk",
+ "panweave-types",
 ]
 
 [[package]]
@@ -8570,6 +8791,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "ssd1306-oled-spi-kkui-zigbee"
+version = "0.1.0"
+dependencies = [
+ "defmt 1.2.0",
+ "embassy-executor",
+ "embedded-hal-bus",
+ "esp-bootloader-esp-idf",
+ "esp-hal",
+ "esp-rtos",
+ "heapless 0.9.4",
+ "kk-ui-rs",
+ "panic-rtt-target",
+ "panweave",
+ "rtt-target",
+ "ssd1306",
+ "static_cell",
+]
+
+[[package]]
 name = "ssd1306-oled-spi-mirui"
 version = "0.1.0"
 dependencies = [
@@ -9265,7 +9505,7 @@ version = "0.8.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "19a566cc37ceaff5cc2a6ff8cc02debd1ee6b95d59ced8830d005da8b080cbe9"
 dependencies = [
- "aes",
+ "aes 0.8.4",
  "bt-hci 0.10.1",
  "cmac",
  "defmt 1.2.0",
@@ -10720,6 +10960,20 @@ name = "zeroize"
 version = "1.9.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "85ccff8a4805aba1eaa4cd4afcd49f7557dd2cf5fd79ffc37f8959466effc5aa"
+dependencies = [
+ "zeroize_derive",
+]
+
+[[package]]
+name = "zeroize_derive"
+version = "1.5.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3c50655cbb0fe3fc43170059e702f1ce5e19b84cec58dc87b037a09935c2f328"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
+]
 
 [[package]]
 name = "zerotrie"
@@ -10754,6 +11008,15 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 3.0.10",
+]
+
+[[package]]
+name = "zigbee-desktop"
+version = "0.1.0"
+dependencies = [
+ "clap",
+ "panweave",
+ "serialport",
 ]
 
 [[package]]
