@@ -1,16 +1,16 @@
-//! 首页 → MQTT 自绘页 / 关于页。
+//! 首页（只有一个入口）→ MQTT 自绘页。
 //!
 //! MQTT 页只是观察窗：网络任务在 `mqtt.rs`，它把链路状态、最近一条消息和收发计数写进
 //! 下面的 [`Shared`] 单元，页面每拍比对快照，变了才重绘。确定键短按发布一条 `c6/button`，
-//! 长按确定（`InputAction::Back`）退回首页。
+//! 长按确定（`InputAction::Back`）退回首页。—— 输入只有摇杆的 SW 一根线，上/下不可用，
+//! 所以首页刻意只留一个入口（见 README「已知限制」）。
 
 use core::fmt::Write;
 
 use heapless::String;
 use kk_ui::{
-    App, CustomPageHandler, Frame, HomeIcon, HomeItem, HomePage, InfoPage, InfoRow, InputAction,
-    InputEvent, PageRoute, Phrase, Runtime, Shared, Texts,
-    icons::{ICON_ABOUT, ICON_MONITOR},
+    App, CustomPageHandler, Frame, HomeIcon, HomeItem, HomePage, InputAction, InputEvent,
+    PageRoute, Phrase, Runtime, Shared, Texts, icons::ICON_MONITOR,
 };
 
 use crate::mqtt;
@@ -179,57 +179,20 @@ impl CustomPageHandler for MqttView {
 pub static ROUTE_HOME: PageRoute = PageRoute::Home(&HomePage { items: &HOME_ITEMS });
 /// 页面：MQTT 状态。
 static ROUTE_MQTT: PageRoute = PageRoute::Custom(&MQTT_VIEW);
-/// 页面：关于。
-static ROUTE_ABOUT: PageRoute = PageRoute::Info(&InfoPage {
-    title: Phrase::new("About", "关于"),
-    rows: &ABOUT_ROWS,
-});
 /// MQTT 页实例。
 static MQTT_VIEW: MqttView = MqttView::new();
 
-/// 首页入口。
-static HOME_ITEMS: [HomeItem; 2] = [
-    HomeItem {
-        label: Phrase::new("MQTT", "MQTT"),
-        icon: HomeIcon::Static(ICON_MONITOR),
-        target: &ROUTE_MQTT,
-    },
-    HomeItem {
-        label: Phrase::new("About", "关于"),
-        icon: HomeIcon::Static(ICON_ABOUT),
-        target: &ROUTE_ABOUT,
-    },
-];
-
-kk_ui::texts! {
-    /// 显示屏型号。
-    SCREEN_TEXT = "128x64",
-    /// 客户端库。
-    CLIENT_TEXT = "minimq",
-    /// 固件版本。
-    VERSION_TEXT = "0.1.0",
-}
-
-/// 关于页行表。
-static ABOUT_ROWS: [InfoRow; 3] = [
-    InfoRow {
-        name: Phrase::new("Display", "显示屏"),
-        value: &SCREEN_TEXT,
-    },
-    InfoRow {
-        name: Phrase::new("Client", "客户端"),
-        value: &CLIENT_TEXT,
-    },
-    InfoRow {
-        name: Phrase::new("Version", "版本"),
-        value: &VERSION_TEXT,
-    },
-];
+/// 首页入口：只有 MQTT 一页，没有上/下可走。
+static HOME_ITEMS: [HomeItem; 1] = [HomeItem {
+    label: Phrase::new("MQTT", "MQTT"),
+    icon: HomeIcon::Static(ICON_MONITOR),
+    target: &ROUTE_MQTT,
+}];
 
 /// 整个应用描述表。
 pub static APP: App = App {
     root_page: &ROUTE_HOME,
-    routes: &[&ROUTE_HOME, &ROUTE_MQTT, &ROUTE_ABOUT],
+    routes: &[&ROUTE_HOME, &ROUTE_MQTT],
     int_bindings: &[],
     bool_bindings: &[],
     line_inputs: &[],

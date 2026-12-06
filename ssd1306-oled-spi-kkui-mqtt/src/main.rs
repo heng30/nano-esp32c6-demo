@@ -1,15 +1,16 @@
-//! SSD1306 128×64 OLED + B103267 摇杆 + `minimq` 的 MQTT 客户端。
+//! SSD1306 128×64 OLED + 摇杆确认键 + `minimq` 的 MQTT 客户端。
 //!
-//! 接线与 `ssd1306-oled-spi-kkui-template` 完全相同；WiFi 以 STA 连 `R3`，连上后主动
+//! 屏的接线与 `ssd1306-oled-spi-kkui-template` 相同；WiFi 以 STA 连 `R3`，连上后主动
 //! 用 TCP 连上位机上的 broker（`mqtt-desktop`），订阅 `c6/inbox`、每 5 秒发一条
-//! `c6/telemetry`，摇杆确定键再发一条 `c6/button`。页面在 `app.rs`，网络在 `mqtt.rs`。
+//! `c6/telemetry`，摇杆确认键再发一条 `c6/button`。页面在 `app.rs`，网络在 `mqtt.rs`。
+//! 摇杆两轴不参与输入，原因见 README「已知限制」。
 
 #![no_std]
 #![no_main]
 
 mod app;
+mod button;
 mod display;
-mod joystick;
 mod mqtt;
 
 use defmt::{info, warn};
@@ -17,7 +18,6 @@ use embassy_executor::Spawner;
 use embassy_net::{Runner, Stack, StackResources};
 use embassy_time::{Duration, Timer};
 use esp_hal::{
-    analog::adc::{Adc, AdcConfig, Attenuation},
     clock::CpuClock,
     delay::Delay,
     gpio::{Input, InputConfig, Level, Output, OutputConfig, Pull},
@@ -116,20 +116,6 @@ async fn main(spawner: Spawner) -> ! {
         &mut delay,
     );
 
-    // 摇杆：C6 只有 GPIO0–GPIO6 是 ADC1 通道；SW 是纯机械开关，必须开内部上拉。
-    let mut adc_config = AdcConfig::new();
-    let vrx = adc_config.enable_pin(peripherals.GPIO2, Attenuation::_11dB);
-    let vry = adc_config.enable_pin(peripherals.GPIO3, Attenuation::_11dB);
-    let mut joystick = joystick::Joystick::new(
-        Adc::new(peripherals.ADC1, adc_config),
-        vrx,
-        vry,
-        Input::new(
-            peripherals.GPIO21,
-            InputConfig::default().with_pull(Pull::Up),
-        ),
-    );
-
     let station = StationConfig::default()
         .with_ssid(SSID.try_into().expect("ssid too long"))
         .with_authentication(AuthenticationMethodConfig::Wpa2Personal(
@@ -140,6 +126,12 @@ async fn main(spawner: Spawner) -> ! {
         ControllerConfig::default().with_initial_config(Config::Station(station)),
     )
     .expect("wifi init failed");
+
+    // 摇杆确认键：SW 是纯机械开关，必须开内部上拉。
+    let mut button = button::Button::new(Input::new(
+        peripherals.GPIO21,
+        InputConfig::default().with_pull(Pull::Up),
+    ));
 
     let rng = Rng::new();
     let seed = (rng.random() as u64) << 32 | rng.random() as u64;
@@ -162,7 +154,8 @@ async fn main(spawner: Spawner) -> ! {
         mqtt::BROKER_PORT
     );
 
-    spawner.spawn(connection(controller).expect("wifi task"));
+    // DIAG: 不发起关联，验证 WiFi 关联是否就是 ADC 失效的原因
+    let _ = &controller;
     spawner.spawn(net_task(runner).expect("net task"));
     spawner.spawn(mqtt_task(stack, rng).expect("mqtt task"));
 
@@ -179,7 +172,7 @@ async fn main(spawner: Spawner) -> ! {
         ui.update(
             now,
             UiInput {
-                keys: joystick.keys(),
+                keys: button.keys(),
                 encoder_delta: 0,
             },
         );

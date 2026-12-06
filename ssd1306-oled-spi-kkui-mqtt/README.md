@@ -1,9 +1,10 @@
 # ssd1306-oled-spi-kkui-mqtt
 
-SSD1306 128×64 OLED（7 针 SPI）+ B103267 双轴摇杆 + `minimq` 的 **MQTT 3.1.1 客户端**：
+SSD1306 128×64 OLED（7 针 SPI）+ B103267 摇杆的确定键 + `minimq` 的 **MQTT 3.1.1 客户端**：
 板子以 STA 连 `R3` 热点，主动用 **TCP + TLS 1.3** 连上位机进程 [`mqtt-desktop`](../mqtt-desktop/)
 里嵌的 broker（8181 端点），订阅 `c6/inbox`、每 5 秒发一条 `c6/telemetry`，摇杆确定键再发
-一条 `c6/button`。
+一条 `c6/button`。首页只有一个 MQTT 入口，短按进入、长按退回（摇杆两轴不可用，原因见
+文末「已知限制」）。
 屏上的 MQTT 页显示链路状态、broker 地址、最近一条消息和收发计数。
 
 - 栈：`esp-hal 1.2` + `esp-rtos` + `embassy`（`#[esp_rtos::main]`）
@@ -12,7 +13,8 @@ SSD1306 128×64 OLED（7 针 SPI）+ B103267 双轴摇杆 + `minimq` 的 **MQTT 
 - 传输：`embassy_net` 的 `TcpSocket` 外面包一层 `embedded-tls 0.19`（TLS 1.3，
   `Aes128GcmSha256`）；两者都实现 `embedded_io_async` 的 `Read + Write + ErrorType`，
   所以 `minimq` 看到的就是一个普通字节流。**只加密、不校验证书链**（见文末「已知限制」）
-- UI：`kk-ui-rs 0.6`；画布就是屏的 GDDRAM，整帧一次 `draw`；输入是摇杆（ADC1 + 按键）
+- UI：`kk-ui-rs 0.6`；画布就是屏的 GDDRAM，整帧一次 `draw`；输入是摇杆的 SW 一根线
+  （短按 = 确定、长按 = 返回，消抖与长短按都在 `kk-ui` 里）
 - 日志：`defmt` over RTT（不是串口）
 
 ## 拓扑
@@ -82,19 +84,22 @@ ip -4 addr show | grep 'inet 192.168'     # 在跑 mqtt-desktop 的机器上看
 |---|---|---|
 | GND | 地 | GND |
 | +5V | 供电（丝印写 5V，实际给 3.3 V） | 3V3 |
-| VRX | X 轴模拟电压 | GPIO2（ADC1_CH2） |
-| VRY | Y 轴模拟电压 | GPIO3（ADC1_CH3） |
+| VRX | X 轴模拟电压 | **不用**（ADC1 被 radio 占了，见「已知限制」） |
+| VRY | Y 轴模拟电压 | **不用** |
 | SW | 按键，按下对地闭合 | GPIO21（内部上拉） |
 
+- 只接了 SW，两轴（GPIO2 / GPIO3）可以完全不接：`WifiController::new()` 一起来，
+  ESP32-C6 的 SAR ADC 就只剩恒定轨值，摇杆推不推都一样。
 - 供电接 5 V 会让电位器满偏输出超出 ADC 量程，丝印的 `+5V` 必须接 3V3。
-- 两轴只能接 GPIO0–GPIO6：C6 的 ADC1 只有这 7 个通道。
 
 ## 操作
 
-首页两个入口（MQTT / 关于）。进 MQTT 页之后：
+首页只有一个入口（MQTT），按一下就进去；因为摇杆上/下不可用，这里没有别的入口可翻。
+
+进 MQTT 页之后：
 
 - **短按确定**：发一条 `c6/button`，页面留着；
-- **长按确定**（≥ 600 ms）：退回首页（kk-ui 的 `InputAction::Back`）。
+- **长按确定**（≥ 400 ms）：退回首页（kk-ui 的 `InputAction::Back`）。
 
 ## 运行
 
@@ -114,8 +119,7 @@ RTT 日志正常时是这样：
 
 ```text
 [INFO ] ssd1306 ready 128x64
-[INFO ] joystick center x=3835 y=3836
-[INFO ] kk_ui init: ok canvas=128x64, broker 192.168.175.161:8080
+[INFO ] kk_ui init: ok canvas=128x64, broker 192.168.175.161:8181
 [INFO ] joined `R3`
 [INFO ] local ip 192.168.175.147
 [INFO ] tcp connected to broker
@@ -124,6 +128,8 @@ RTT 日志正常时是这样：
 [INFO ] mqtt up, subscribed `c6/inbox`
 [INFO ] <- `c6/inbox` [104, 101, 108, 108, 111]
 [INFO ] -> `c6/button` counter=1
+[INFO ] keys=04
+[INFO ] keys=00
 ```
 
 （上面这串是实测输出；`local ip` 是 DHCP 分给板子的地址，broker 连不上时先对照它和
@@ -149,8 +155,16 @@ cd ../mqtt-desktop && cargo run -- -p c6/inbox:hello
 - **TLS 只加密、不校验证书链**：板端用 `embedded-tls` 的 `UnsecureProvider`——no_std 下没有
   可信时钟，链验证要 `webpki` + 时间，所以这层只保证链路加密，中间人仍可冒充 broker。
   上位机那一侧（`rumqttc` + rustls）是**真的在校验** `certs/ca.crt` 与 SAN。
-- **随机源是芯片 RNG 外设而不是 TRNG**：摇杆占着 ADC1，`TrngSource::new(rng, adc1)` 拿不到
-  ADC1，只能在 `Rng` 外面包一层 `TlsRng` 声明 `CryptoRng`（WiFi 起来后 radio 会给 RNG 喂熵）。
+- **随机源是芯片 RNG 外设而不是 TRNG**：`TrngSource` 要独占 ADC1 且不能跨任务共享，所以
+  只能在 `Rng` 外面包一层 `TlsRng` 声明 `CryptoRng`（WiFi 起来后 radio 会给 RNG 喂熵）。
+- **摇杆两轴上不了**（重要）：ESP32-C6 只有一路 SAR ADC，`WifiController::new()` 一初始化，
+  radio 的 PHY 就把它接管了，两个通道此后恒定读到轨值 `4081`（实测：开机采中心值还是
+  `x=3825 y=3953`，之后一秒都不到就死在 `4081`，推摇杆读数一动不动）。换三种写法都不行——
+  ADC 建在 `WifiController::new()` 之前、之后，以及在建之前用 `TrngSource::new` + 立刻
+  `drop` 把 SAR 的 PCR 寄存器写回默认态（这一下能恢复几十毫秒，随后又被抢走）。根子是
+  esp-hal 1.2.3 没有移植 ESP-IDF 的 `sar_periph_ctrl` / modem clock 抢锁（IDF 侧对应
+  *"Fixed wrong ADC reading issue caused by ADC and WiFi power conflict on ESP32C6"*），
+  应用层没有干净的绕法。所以本示例的输入只用 SW 这一根数字线，`src/button.rs` 不碰 ADC。
 - **只有 QoS 0**：broker 没收到就是没收到，没有重传。
 - `minimq` 的 MQTT 缓冲是 512 B 收 / 1 KB 发，超长的入站消息会被 broker 侧拒绝，`c6/inbox`
   的载荷请控制在 32 字节内（屏上也只能显示这么多）。
