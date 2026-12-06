@@ -40,7 +40,12 @@ cargo run --release -- --topology mesh --seconds 90
 ```
 
 日志是 panweave 的 `Event` 原始 Debug 输出：`[router] Stack(Joined { .. })`、
-`[end] Stack(DeviceAnnounce { .. })` 这类。结束时会打出虚拟媒介的帧数与两个节点的短地址。
+`[end] Stack(DeviceAnnounce { .. })` 这类；板子每秒发的累积计数器单独打一行
+`[end] counter 123`——**这就是"当前收到的数字"**，1 秒涨 1。结束时会打出虚拟媒介的帧数
+与两个节点的短地址。
+
+计数器帧走 ZigBee 网络（自定义 cluster `0xFC00` + cluster-specific 命令 `0x00`，payload 为
+`u32` 小端），不是串口旁路；网状拓扑下它要经路由器两跳才能到端节点。
 
 ## 参数
 

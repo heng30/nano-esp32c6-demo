@@ -63,17 +63,32 @@ PC 也没有 802.15.4 射频，所以真机上没法让三个真节点互听。
 | 板子 → PC | `kind = 1`：信道通知，载荷 1 字节，虚拟媒介要跟着换信道，否则帧全被丢 |
 | PC → 板子 | 只有 `kind = 0` |
 
+## 每秒一个累积计数器
+
+协调器每秒给**最近一个入网的设备**发一帧应用数据，payload 就是 `u32` 小端计数器：
+
+| 项 | 值 |
+|---|---|
+| 端点 | 1（On/Off Light，`endpoints::device_into` 就地填进节点表） |
+| cluster | `0xFC00`（manufacturer-specific 段的自定义 cluster） |
+| 命令 | cluster-specific `0x00` |
+| 方向 | server → client |
+| 间隔 | 1000 ms，`src/zigbee.rs` 的 `COUNTER_INTERVAL_MS` |
+
+对端只要注册了 1 号端点就能收到；自定义 cluster 在接收端没有实例，panweave 会把它当作
+**响应**上报（`StackEvent::ZclResponse`），所以上位机两种事件都认。
+
 ## 屏上的状态卡
 
 ```text
 OPEN PAN 0x1A2B
 ch11 addr 0x0000
 kid1 last 0x796F
-tx 12 rx 9
+t12 r9 c345
 ```
 
 第一行在没建好网时是 `FORMING`；`kid` 是已授权的子设备数，`last` 是最近一个子设备的短地址，
-`tx/rx` 是串口上的收发帧数。数据来自 `src/zigbee.rs` 里对 `StackEvent` 的处理，
+`t`/`r` 是串口上的收发帧数，`c` 是已经发出去的累积计数器。数据来自 `src/zigbee.rs` 里对 `StackEvent` 的处理，
 页面只读 `app::VIEW`。
 
 ## 运行

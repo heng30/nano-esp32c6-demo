@@ -10,14 +10,20 @@ use defmt::info;
 use esp_hal::{Blocking, uart::Uart};
 use panweave::{
     Coordinator, Event, Node,
+    aps::Destination,
+    endpoints,
     mac::radio::{RxMetadata, TxResult},
     mac::service::MacAction,
     runtime::StackEvent,
     security::cipher::SoftwareAes,
     storage::MemoryStorage,
     testkit::TestRng,
-    types::ExtendedAddress,
     types::time::Instant,
+    types::{
+        ClusterId, CommandId, DeviceId, Endpoint, ExtendedAddress, ProfileId, ShortAddress,
+        TransactionSequence,
+    },
+    zcl::{Direction, Header},
 };
 
 use crate::{app, link::Link};
@@ -26,6 +32,16 @@ use crate::{app, link::Link};
 const LOCAL_IEEE: u64 = 0x00EE_0000_0000_0001;
 /// 协议栈时间轴从 1 s 起算（panweave 用 0 表示"未设置"）。
 const BOOT_MS: u64 = 1000;
+/// 应用端点：协调器与 PC 侧节点都用 1 号端点。
+const APP_ENDPOINT: Endpoint = Endpoint(1);
+/// On/Off Light 的设备 ID（ZCL DTL §22）。
+const ON_OFF_LIGHT: DeviceId = DeviceId(0x0100);
+/// 计数器用的自定义 cluster（manufacturer-specific 段），对端按 cluster 认帧。
+const COUNTER_CLUSTER: ClusterId = ClusterId(0xFC00);
+/// 计数器帧的 cluster-specific 命令号。
+const COUNTER_COMMAND: CommandId = CommandId(0x00);
+/// 计数器发送间隔。
+const COUNTER_INTERVAL_MS: u32 = 1_000;
 /// 入网窗口时长（秒）。
 const PERMIT_SECS: u8 = 180;
 /// 刷新入网窗口的间隔：窗口本身 180 s，每 60 s 刷一次就等于常开。
@@ -52,6 +68,8 @@ pub struct View {
     pub tx: u16,
     /// 收回来的帧数。
     pub rx: u16,
+    /// 已发出去的累积计数器。
+    pub counter: u32,
 }
 
 impl View {
@@ -67,6 +85,7 @@ impl View {
             last: 0,
             tx: 0,
             rx: 0,
+            counter: 0,
         }
     }
 }
@@ -81,6 +100,12 @@ pub struct Zigbee<'d> {
     opened_at: u32,
     /// 最近一拍的时刻（毫秒），`permit_join` 记窗口起点要用。
     now_ms: u32,
+    /// 累积计数器：每发一帧加一。
+    counter: u32,
+    /// 下一次发计数器的时刻（毫秒）。
+    next_send_ms: u32,
+    /// 计数器的目的地：最近一个入网设备的短地址。
+    target: Option<u16>,
 }
 
 impl<'d> Zigbee<'d> {
@@ -91,6 +116,16 @@ impl<'d> Zigbee<'d> {
         // 建网只是开 PAN；Trust Center 还得单独放行入网，否则设备关联上来也拿不到网络密钥
         // （对端表现是 JoinFailed(NoKey)）。
         node.stack.trust_center_policy_mut().allow_joins = true;
+        // 计数器从 1 号端点的 On/Off Light 发出去（对端只要存在端点就能收回 ZCL 帧）。
+        // 用 `add_endpoint_with` 就地填节点自己的表：`on_off_light()` 会在调用者栈上再造一份
+        // 端点集群表，叠在本来就大的 `Node` 上会把主任务栈撑爆（现象是开机即重启、屏无反应）。
+        // 端点注册失败只影响计数器，不该让协调器起不来。
+        match node.add_endpoint_with(APP_ENDPOINT, ProfileId::HOME_AUTOMATION, |endpoint| {
+            endpoints::device_into(endpoint, ON_OFF_LIGHT, &[], &[], false)
+        }) {
+            Ok(()) => info!("counter endpoint ready"),
+            Err(_) => info!("counter endpoint rejected"),
+        }
         node.form_network().expect("form network");
         info!("zigbee coordinator forming network");
         Self {
@@ -98,6 +133,9 @@ impl<'d> Zigbee<'d> {
             link: Link::new(uart),
             opened_at: 0,
             now_ms: 0,
+            counter: 0,
+            next_send_ms: 0,
+            target: None,
         }
     }
 
@@ -109,6 +147,7 @@ impl<'d> Zigbee<'d> {
         self.run_actions();
         self.pump_link();
         self.drain_events(now_ms);
+        self.tick_counter(now_ms);
     }
 
     fn run_actions(&mut self) {
@@ -163,6 +202,7 @@ impl<'d> Zigbee<'d> {
                 }
                 Event::Stack(StackEvent::DeviceAuthorized { short, .. }) => {
                     info!("device authorized addr=0x{:04X}", short.0);
+                    self.target = Some(short.0);
                     self.bump(|view| {
                         view.kids = view.kids.saturating_add(1);
                         view.last = short.0;
@@ -170,6 +210,7 @@ impl<'d> Zigbee<'d> {
                 }
                 Event::Stack(StackEvent::DeviceAnnounce { short, .. }) => {
                     info!("device announce addr=0x{:04X}", short.0);
+                    self.target = Some(short.0);
                     self.bump(|view| view.last = short.0);
                 }
                 _ => {}
@@ -179,6 +220,39 @@ impl<'d> Zigbee<'d> {
         if now_ms.wrapping_sub(self.opened_at) >= REOPEN_MS && app::VIEW.get().formed {
             self.permit_join();
             info!("refreshed the join window");
+        }
+    }
+
+    /// 每秒给最近入网的那个设备发一帧累积计数器。
+    fn tick_counter(&mut self, now_ms: u32) {
+        if now_ms.wrapping_sub(self.next_send_ms) < COUNTER_INTERVAL_MS {
+            return;
+        }
+        self.next_send_ms = now_ms;
+        let Some(address) = self.target else {
+            return;
+        };
+        self.counter = self.counter.wrapping_add(1);
+        let counter = self.counter;
+        let header = Header::cluster_specific(
+            TransactionSequence(counter as u8),
+            COUNTER_COMMAND,
+            Direction::ToClient,
+        );
+        let result = self.node.stack.zcl_send(
+            Destination::Short {
+                address: ShortAddress(address),
+                endpoint: APP_ENDPOINT,
+            },
+            ProfileId::HOME_AUTOMATION,
+            COUNTER_CLUSTER,
+            APP_ENDPOINT,
+            &header,
+            &counter.to_le_bytes(),
+        );
+        match result {
+            Ok(()) => self.bump(move |view| view.counter = counter),
+            Err(_) => info!("counter send failed"),
         }
     }
 

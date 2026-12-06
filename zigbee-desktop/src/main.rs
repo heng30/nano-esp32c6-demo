@@ -16,12 +16,13 @@ use std::time::Instant as StdInstant;
 use clap::{Parser, ValueEnum};
 use panweave::mac::radio::{RxMetadata, TxResult};
 use panweave::mac::service::MacAction;
+use panweave::runtime::StackEvent;
 use panweave::security::cipher::SoftwareAes;
 use panweave::storage::MemoryStorage;
 use panweave::testkit::{TestRng, VirtualMedium};
 use panweave::types::time::Instant;
-use panweave::types::{Channel, ExtendedAddress};
-use panweave::{EndDevice, Event, Node, Router};
+use panweave::types::{Channel, ClusterId, CommandId, Endpoint, ExtendedAddress};
+use panweave::{EndDevice, Event, Node, Router, endpoints};
 
 /// 虚拟媒介里板子占的槽位；虚拟节点依次占 1、2……
 const BOARD_RADIO: usize = 0;
@@ -29,6 +30,10 @@ const BOARD_RADIO: usize = 0;
 const NODE_IEEE_BASE: u64 = 0x00EE_0000_0000_0000;
 /// 主循环节拍。
 const TICK_MS: u64 = 1;
+/// 板子发计数器用的端点与 cluster（与固件 `zigbee.rs` 必须一致）。
+const APP_ENDPOINT: Endpoint = Endpoint(1);
+const COUNTER_CLUSTER: ClusterId = ClusterId(0xFC00);
+const COUNTER_COMMAND: CommandId = CommandId(0x00);
 
 type N = Node<SoftwareAes, TestRng, MemoryStorage<64, 128>>;
 
@@ -155,11 +160,31 @@ impl World {
                 if index == 0 && matches!(event, Event::Stack(ref e) if is_joined(e)) {
                     router_joined = true;
                 }
-                println!("[{}] {event:?}", names[index]);
+                match counter_of(&event) {
+                    Some(value) => println!("[{}] counter {value}", names[index]),
+                    None => println!("[{}] {event:?}", names[index]),
+                }
             }
         }
         router_joined
     }
+}
+
+/// 板子每秒发的累积计数器：payload 是 ZCL 头之后的那 4 字节 LE 计数。
+///
+/// 自定义 cluster 在本端没有注册，panweave 会把 server→client 的帧当「响应」上报
+/// （`ZclResponse`），所以两种事件都要认。
+fn counter_of(event: &Event) -> Option<u32> {
+    let frame = match event {
+        Event::Stack(StackEvent::ZclCommand(frame))
+        | Event::Stack(StackEvent::ZclResponse(frame)) => frame,
+        _ => return None,
+    };
+    if frame.origin.cluster != COUNTER_CLUSTER || frame.origin.header.command != COUNTER_COMMAND {
+        return None;
+    }
+    let bytes: [u8; 4] = frame.payload[..4].try_into().ok()?;
+    Some(u32::from_le_bytes(bytes))
 }
 
 /// `StackEvent::Joined` / `NetworkFormed` 都算入网。
@@ -211,12 +236,14 @@ fn main() -> std::process::ExitCode {
         vec!["end"]
     };
 
-    let end = EndDevice::new(ExtendedAddress(node_ieee(seed, 3)))
+    let mut end = EndDevice::new(ExtendedAddress(node_ieee(seed, 3)))
         .build::<SoftwareAes, _, _>(TestRng::seed(3), MemoryStorage::new());
+    add_light_endpoint(&mut end);
     // 节点下标 0 在网状里是路由器、在星型里是端节点；`report` 也按这个约定认路由器。
     let end_radio = if mesh {
         let mut router = Router::new(ExtendedAddress(node_ieee(seed, 2)))
             .build::<SoftwareAes, _, _>(TestRng::seed(2), MemoryStorage::new());
+        add_light_endpoint(&mut router);
         // 路由器先入网；端节点等它上来了再 steer，否则无处可挂。
         router.steer().expect("steer");
         world.attach(router);
@@ -268,6 +295,13 @@ fn main() -> std::process::ExitCode {
         );
     }
     std::process::ExitCode::SUCCESS
+}
+
+/// 注册 1 号端点：没注册端点的设备收不到 ZCL 帧，板子的计数器会静默丢掉。
+fn add_light_endpoint(node: &mut N) {
+    let (descriptor, instance) = endpoints::on_off_light(APP_ENDPOINT).expect("light endpoint");
+    node.add_endpoint(descriptor, instance)
+        .expect("add endpoint");
 }
 
 /// 由启动时刻和角色偏移拼出 IEEE 地址，保证每次运行的节点都是「新设备」。

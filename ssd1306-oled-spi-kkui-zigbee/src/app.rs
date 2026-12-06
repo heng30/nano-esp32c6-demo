@@ -96,7 +96,7 @@ impl CustomPageHandler for ZigBeeCard {
         }
         let _ = write!(second, "ch{:02} addr 0x{:04X}", view.channel, view.short);
         let _ = write!(third, "kid{} last 0x{:04X}", view.kids, view.last);
-        let _ = write!(fourth, "tx {} rx {}", view.tx, view.rx);
+        let _ = write!(fourth, "t{} r{} c{}", view.tx, view.rx, view.counter);
 
         for (row, text) in [&first, &second, &third, &fourth].iter().enumerate() {
             frame.draw_text(2 + x_offset, row as i16 * 16, text);
