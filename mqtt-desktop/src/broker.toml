@@ -1,0 +1,35 @@
+# MQTT broker（rumqttd 嵌入版）的配置：开两个 MQTT 3.1.1（v4）端点——`v4.1` 明文 8080、
+# `v4.2` TLS 8181（证书在 `certs/`，`mqtt-desktop` 启动时会把路径覆盖成绝对路径）。
+# 不开 WebSocket / console / prometheus，板子是内存吃紧的单连接客户端，这些用不上。
+id = 0
+
+[router]
+id = 0
+max_connections = 100
+max_outgoing_packet_count = 200
+max_segment_size = 10485760
+max_segment_count = 10
+
+[v4.1]
+name = "v4-plain"
+listen = "0.0.0.0:8080"
+next_connection_delay_ms = 1
+[v4.1.connections]
+connection_timeout_ms = 60000
+max_payload_size = 20480
+max_inflight_count = 100
+dynamic_filters = true
+
+[v4.2]
+name = "v4-tls"
+listen = "0.0.0.0:8181"
+next_connection_delay_ms = 1
+[v4.2.tls]
+capath = "certs/ca.crt"
+certpath = "certs/server.crt"
+keypath = "certs/server.key"
+[v4.2.connections]
+connection_timeout_ms = 60000
+max_payload_size = 20480
+max_inflight_count = 100
+dynamic_filters = true

@@ -1,0 +1,28 @@
+[package]
+name = "ssd1306-oled-spi-kkui-mqtt"
+version.workspace = true
+edition.workspace = true
+description = "SSD1306 128×64 OLED + 摇杆 + minimq 的 MQTT 客户端"
+
+[dependencies]
+esp-hal.workspace = true
+esp-rtos = { workspace = true, features = ["esp-radio"] }
+esp-radio = { workspace = true, features = ["wifi"] }
+esp-alloc.workspace = true
+esp-bootloader-esp-idf.workspace = true
+embassy-executor.workspace = true
+embassy-net.workspace = true
+embassy-time.workspace = true
+embassy-futures.workspace = true
+critical-section.workspace = true
+static_cell.workspace = true
+defmt.workspace = true
+rtt-target.workspace = true
+panic-rtt-target.workspace = true
+ssd1306.workspace = true
+embedded-hal-bus.workspace = true
+kk-ui-rs.workspace = true
+minimq.workspace = true
+heapless.workspace = true
+embedded-tls.workspace = true
+rand_core.workspace = true

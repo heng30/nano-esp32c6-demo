@@ -1,0 +1,12 @@
+[package]
+name = "mqtt-desktop"
+version.workspace = true
+edition.workspace = true
+description = "MQTT broker（rumqttd 嵌入）+ 终端看板，配合 ssd1306-oled-spi-kkui-mqtt"
+
+[dependencies]
+clap.workspace = true
+rumqttd.workspace = true
+rumqttc.workspace = true
+tokio.workspace = true
+toml.workspace = true
