@@ -5430,6 +5430,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "mfrc522"
+version = "0.8.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "543f2c392f438e427aa9009338710434884b0dc95d0c39110f456846be0aa352"
+dependencies = [
+ "embedded-hal 1.0.0",
+ "heapless 0.8.0",
+]
+
+[[package]]
 name = "micro-sd-spi"
 version = "0.1.0"
 dependencies = [
@@ -8786,6 +8796,25 @@ dependencies = [
  "esp-hal",
  "esp-rtos",
  "kk-ui-rs",
+ "panic-rtt-target",
+ "rtt-target",
+ "ssd1306",
+ "static_cell",
+]
+
+[[package]]
+name = "ssd1306-oled-spi-kkui-rc522"
+version = "0.1.0"
+dependencies = [
+ "defmt 1.2.0",
+ "embassy-executor",
+ "embedded-hal 1.0.0",
+ "embedded-hal-bus",
+ "esp-bootloader-esp-idf",
+ "esp-hal",
+ "esp-rtos",
+ "kk-ui-rs",
+ "mfrc522",
  "panic-rtt-target",
  "rtt-target",
  "ssd1306",

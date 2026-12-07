@@ -1,0 +1,20 @@
+[package]
+name = "ssd1306-oled-spi-kkui-rc522"
+version.workspace = true
+edition.workspace = true
+description = "SSD1306 128×64 OLED + kk-ui-rs + RC522 IC 卡读写"
+
+[dependencies]
+esp-hal.workspace = true
+esp-rtos.workspace = true
+esp-bootloader-esp-idf.workspace = true
+embassy-executor.workspace = true
+embedded-hal.workspace = true
+embedded-hal-bus.workspace = true
+defmt.workspace = true
+rtt-target.workspace = true
+panic-rtt-target.workspace = true
+static_cell.workspace = true
+ssd1306.workspace = true
+kk-ui-rs.workspace = true
+mfrc522.workspace = true

@@ -37,6 +37,7 @@ members = [
   "ssd1306-oled-spi-kkui-joystick-inmp441-microphone",
   "ssd1306-oled-spi-kkui-hw-040-mp3",
   "ssd1306-oled-spi-kkui-template",
+  "ssd1306-oled-spi-kkui-rc522",
   "ssd1306-oled-spi-kkui-cds",
   "ssd1306-oled-spi-kkui-microphone",
   "ssd1306-oled-spi-kkui-rain",
@@ -94,6 +95,7 @@ critical-section = { version = "1.2", default-features = false }
 
 # 定点 MP3 解码（libhelix 衍生）：C6 没有 FPU，浮点解码器跑不动实时，只能用这个。
 threepm = { version = "0.3", default-features = false }
+mfrc522 = { version = "0.8", default-features = false }
 font8x8 = { version = "0.3", default-features = false }
 heapless = { version = "0.9", default-features = false }
 ssd1306 = { version = "0.10", default-features = false }
