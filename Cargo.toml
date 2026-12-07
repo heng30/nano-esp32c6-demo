@@ -47,6 +47,7 @@ members = [
   "ssd1306-oled-spi-kkui-lm35dz",
   "ssd1306-oled-spi-kkui-nes",
   "ssd1306-oled-spi-kkui-sw-520d",
+  "ssd1306-oled-spi-kkui-sr301",
   "ssd1306-oled-spi-kkui-hydz",
   "ssd1306-oled-spi-kkui-tone",
   "ssd1306-oled-spi-kkui-micro-servo",
