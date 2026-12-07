@@ -1,0 +1,18 @@
+[package]
+name = "ssd1306-oled-spi-kkui-sound"
+version.workspace = true
+edition.workspace = true
+description = "SSD1306 128×64 OLED + B103267 摇杆 + 声音传感器（数字 DO）+ kk-ui-rs"
+
+[dependencies]
+esp-hal.workspace = true
+esp-rtos.workspace = true
+esp-bootloader-esp-idf.workspace = true
+embassy-executor.workspace = true
+defmt.workspace = true
+rtt-target.workspace = true
+panic-rtt-target.workspace = true
+static_cell.workspace = true
+ssd1306.workspace = true
+embedded-hal-bus.workspace = true
+kk-ui-rs.workspace = true
