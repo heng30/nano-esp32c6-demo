@@ -79,8 +79,6 @@ async fn main(_spawner: Spawner) -> ! {
     let mut adc_config = AdcConfig::new();
     let vrx = adc_config.enable_pin(peripherals.GPIO2, Attenuation::_11dB);
     let vry = adc_config.enable_pin(peripherals.GPIO3, Attenuation::_11dB);
-    // 火焰传感器的光敏管落在 ADC 节点上（GPIO4 / ADC1_CH4）。
-    let flame_pin = adc_config.enable_pin(peripherals.GPIO4, Attenuation::_11dB);
     let mut joystick = joystick::Joystick::new(
         Adc::new(peripherals.ADC1, adc_config),
         vrx,
@@ -91,8 +89,11 @@ async fn main(_spawner: Spawner) -> ! {
         ),
     );
 
-    // ADC1 归摇杆独占，传感器借它读基线，之后每拍分时读。
-    let mut sensor = flame::FlameSensor::new(joystick.adc(), flame_pin);
+    // 火焰模块的 DO 是推挽数字输出，不占 ADC；内部上拉只在模块没接时给出稳定的「无火」。
+    let mut sensor = flame::FlameSensor::new(Input::new(
+        peripherals.GPIO4,
+        InputConfig::default().with_pull(Pull::Up),
+    ));
 
     let buffer = FRAME_BUFFER.init([0u8; Frame::buffer_len(CANVAS_WIDTH, CANVAS_HEIGHT)]);
     let mut ui = KkUi::new(&app::APP, buffer, CANVAS_WIDTH, CANVAS_HEIGHT);
@@ -113,7 +114,7 @@ async fn main(_spawner: Spawner) -> ! {
         let now = Instant::now().duration_since_epoch().as_millis() as u32;
 
         // 传感器每拍采一次；页面在 on_tick 里看到状态变了才重画。
-        app::FLAME_LIT.set(sensor.read(joystick.adc()));
+        app::FLAME_LIT.set(sensor.read());
 
         // 库不持有时钟：这一拍的耗时由应用测好再喂进统计。
         let started = Instant::now();
@@ -150,13 +151,13 @@ async fn main(_spawner: Spawner) -> ! {
                 flush_us / flushes as u64
             };
             info!(
-                "t={}ms page={} sel={} dialog={} flame={} raw={} frames={} flush={}us",
+                "t={}ms page={} sel={} dialog={} flame={} do={} frames={} flush={}us",
                 now,
                 app::page_slot(ui.current_page()),
                 ui.selected_index(),
                 ui.dialog_open(),
                 app::FLAME_LIT.get(),
-                sensor.raw(),
+                sensor.level_active(),
                 frames,
                 average
             );

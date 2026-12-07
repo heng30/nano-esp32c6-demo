@@ -8740,6 +8740,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "ssd1306-oled-spi-kkui-nes"
+version = "0.1.0"
+dependencies = [
+ "defmt 1.2.0",
+ "embassy-executor",
+ "embedded-hal-bus",
+ "esp-alloc",
+ "esp-bootloader-esp-idf",
+ "esp-hal",
+ "esp-rtos",
+ "kk-ui-rs",
+ "panic-rtt-target",
+ "rtt-target",
+ "ssd1306",
+ "static_cell",
+ "x-nes",
+]
+
+[[package]]
 name = "ssd1306-oled-spi-kkui-sw-520d"
 version = "0.1.0"
 dependencies = [
@@ -10606,6 +10625,10 @@ name = "writeable"
 version = "0.6.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3ad82d2a33cdc9674dc7465672f271e096168fcdbe0f799d9e6db8c5892679dc"
+
+[[package]]
+name = "x-nes"
+version = "0.1.2"
 
 [[package]]
 name = "x11rb"

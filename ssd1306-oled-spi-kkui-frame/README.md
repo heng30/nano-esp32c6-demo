@@ -1,5 +1,5 @@
 
-> 例子有问题，没有通过测试，可能是传感器坏了获赠接线有问题
+> 已从 YG1006 光敏二极管 + ADC 改成 3 脚数字模块（`GND` / `VCC` / `DO` + 3362 微调电位器），改完尚未烧录实测。
 
 # ssd1306-oled-spi-kkui-frame
 
@@ -11,7 +11,7 @@
 - 栈：`esp-hal 1.2` + `esp-rtos` + `embassy`（`#[esp_rtos::main]`）
 - 显示：`ssd1306 0.10`（`BasicMode` + horizontal 寻址，整帧一次 `draw`），SPI 8 MHz
 - UI：`kk-ui-rs 0.6`（`cjk-fonts` + `anim-icons`）；画布就是屏的 GDDRAM，1024 字节整块递交
-- 传感器：YG1006 光敏二极管（外形和 5 mm LED 一样，只有两个脚），反偏接在 ADC 节点上，按「偏离上电基线多少」判亮灭
+- 传感器：3 脚数字模块（板载比较器 + 3362 微调电位器），`DO` 直接出高低电平，固件只读电平 + 消抖
 - 日志：`defmt` over RTT（不是串口）
 
 ## 接线
@@ -38,44 +38,34 @@
 | VRY | Y 轴模拟电压 | GPIO3（ADC1_CH3） |
 | SW | 按键，按下对地闭合 | GPIO21（内部上拉） |
 
-### 火焰传感器（YG1006 光敏二极管，两个脚）
+### 火焰传感器（3 脚数字模块，带 3362 微调电位器）
 
-| 管子脚 | 接到 | 说明 |
+| 模块丝印 | 接到 | 说明 |
 |---|---|---|
-| **阳极**（正极，长脚） | 3V3 | 管子正极接电源 |
-| **阴极**（负极，短脚） | GPIO4（ADC1_CH4） | ADC 节点 |
-| — | 电阻：GPIO4 与 GND 之间 | 把光电流换成电压；**不能省**，ADC 脚本身是高阻，没有它读不到任何变化。**推荐 470 kΩ～1 MΩ**，40 kΩ 也能用但只剩几十计数余量（见下面算式） |
+| GND | GND | |
+| VCC | 3V3 | **接 3V3**：模块 5 V 供电时 `DO` 会推到 5 V，超 C6 的 IO 耐压 |
+| DO | GPIO4 | 数字输出，内部上拉兜底（模块没接时读到稳定的「无火」） |
 
-> 这颗是**红外光敏管**，正极（长脚/阳极）接 3V3、负极（短脚/阴极）落在 ADC 节点，节点再经电阻到 GND。
-> 接好后按读数验：黑暗基线贴着 0、火源靠近能抬高几百到两千多计数才是对的；反之就把两个脚掉头。
+模块板上是「光敏管 → 比较器 → `DO`」，**门限完全由 3362 电位器定**，固件里没有门限可调。
 
-- 黑暗下读数应该贴着 0（几十计数以内），红外靠近时明显抬高就是接对了。
-- 电阻怎么选：实测这只管子的反向光电流只有 **µA 级**（打火机靠近约 1–2 µA），节点电压 = 电流 × 电阻。
-  `_11dB` 档满量程约 3.1 V，1 个计数 ≈ 0.76 mV：**1 MΩ** 上 1.4 µA ≈ 1.4 V ≈ 1800 计数（实测），余量最大；
-  **40 kΩ** 只到 56 mV ≈ 70 计数，信号小到快贴住 ADC 噪声。阻值大了噪声也大（高阻 + ADC 采样时间固定），
-  但门限是开机按噪声自适应的，所以 1 MΩ 也不会误报。
-- GPIO4 只能接 GPIO0–GPIO6（C6 的 ADC1 就这 7 个通道），而且 GPIO2 / GPIO3 已被摇杆占走。
+- 调灵敏度：没有火源时 `DO` 应为高（屏上 `OUT`），把火源靠近后转电位器，转到 `DO` 刚好翻低（屏上 `ON`）为止，
+  再往回调一点点留余量，免得日光灯、白炽灯也把它点着。
+- 极性：`src/flame.rs` 顶部 `ACTIVE_LEVEL` 默认 `Level::Low`（有火拉低）；接的模块若反过来，改这一个常量。
+  开机日志 `flame do active=<bool>` 是拿当前电平对 `ACTIVE_LEVEL` 比的，没有火源时应当是 `false`。
+- GPIO4 只是普通数字输入，不再占 ADC，摇杆的 ADC1 归自己独占。
 
-### 判定门限
+### 判定
 
-- 判据是「读数与上电基线的偏移量」，不是绝对门限，所以换电阻、甚至把管子掉个头（读数往反方向走）都不用改代码。
-- 两档门限开机自定：`FlameSensor::new` 采 64 次基线，取平均当基线、取峰峰值当噪声，
-  **点亮门限 = 噪声 × 4**（夹在 `MIN_ON_DELTA` 40 到 `MAX_ON_DELTA` 3000 之间），**熄灭门限 = 点亮门限 / 2**。
-  高阻（1 MΩ）下噪声大、门限自动抬高；小阻（40 kΩ）下信号只有几十计数、门限压到下限也不会卡死。
-- 门限之外的消抖：连续 3 拍（15 ms）读数一致才翻转状态。
-- 基线在 `FlameSensor::new` 里采 64 次取平均，**上电时别把火源搁在管子旁边**，否则基线被抬高，
-  拿走火源反而报 `detected`；**换线、换电阻之后必须复位重新上电**，否则基线还是上一套接线的值。
-- 开机打一行 `flame baseline <n> noise=<峰峰> on=<点亮门限> off=<熄灭门限>`，对着它调电阻或门限；
-  `raw=` 每 5 秒随状态日志一起打。
+- 只有「电平 + 消抖」：连续 3 拍（15 ms）读数一致才翻转状态，状态翻转时打一行 `flame detected` / `flame out`。
+- 迟滞、基线、噪声自适应全部在硬件里（比较器 + 电位器），换模块、换灵敏度都不用改代码。
 
 ### 接不上时看日志
 
 | 症状 | 原因 | 处理 |
 |---|---|---|
-| `WARN flame baseline <n> sits mid-scale, check diode polarity`，基线落在 500–3500 | 两个脚接反了（正极没接到 3V3），或节点根本没接上 | 掉头：阳极（长脚）去 3V3、阴极（短脚）去 GPIO4 |
-| 打火机点火时屏上火苗闪一下 ON 随即回 OUT，`raw=` 平时几乎不动 | 同上：稳态没有信号，只有点火瞬间的强光推得动读数 | 同上，掉头后稳态读数应稳定抬高几百到两千计数 |
-| 拆掉管子、只留电阻到 GND，基线仍不接近 0 | 电阻没接到 GPIO4，或电阻另一头没接 GND（ADC 脚悬空时读数是中间值乱跳） | 先查这一段线，再接管子 |
-| `raw=` 在中间值上来回晃 ±100 以上 | 节点悬空或面包板接触不良 | 重新插紧管脚与电阻 |
+| 开机 `flame do active=true`，没有火源却一直报 `ON` | 电位器拧过头（门限太低），或 `DO` 短路到地 | 逆时针（多数模块）退回门限，直到没有火源时 `active=false` |
+| 火凑上去也不翻，屏永远是 `OUT` | 电位器门限太高，或 `DO` 没接到 GPIO4（内部上拉让它恒高） | 先把电位器拧到另一头试，再查 `DO` 这根线 |
+| 屏上一闪一闪 | 火源在门限附近抖动 | 把门限再拉开一点，或离火源近一点 |
 
 ## 运行
 
@@ -91,10 +81,10 @@ RTT 日志正常时是这样：
 [INFO ] kk_ui init: ok canvas=128x64
 [INFO ] first frame flushed
 [INFO ] keys=08 x=-1000 y=0 raw_x=4081 raw_y=3830
-[INFO ] flame baseline 12
-[INFO ] flame detected raw=1843 base=12
-[INFO ] flame out raw=15 base=12
-[INFO ] t=5000ms page=4 sel=1 dialog=false flame=false raw=15 frames=3 flush=1120us
+[INFO ] flame do active=false (trimmer sets the threshold, swap ACTIVE_LEVEL if inverted)
+[INFO ] flame detected
+[INFO ] flame out
+[INFO ] t=5000ms page=4 sel=1 dialog=false flame=false frames=3 flush=1120us
 ```
 
 `page=` 是 `APP.routes` 里的下标 + 1（1 首页、2 设置、3 关于、4 火焰）。
@@ -107,8 +97,7 @@ RTT 日志正常时是这样：
   再登记进 `APP.routes`（漏登记会在 `ui.init()` 报校验错误）。
 - 自绘页：实现 `CustomPageHandler`，`on_draw` 里必须按 `x_offset` 平移坐标、按
   `clip_x` / `clip_width` 调 `frame.set_clip`，画完 `reset_clip`；转场时整页会被横向平移。
-- 想让火苗大小跟着火势走：`flame::FlameSensor::raw()` 已经给出原始计数，把它喂进 `FLAME_LIT`
-  之外的第二个共享单元，`on_draw` 里按计数缩放 `FLAME_ROWS` 的半宽即可。
-- 换限流电阻（40 kΩ 换 1 MΩ 会明显变灵敏）不用改代码，门限会随噪声重量。
-- `src/display.rs`、`src/joystick.rs` 是 `ssd1306-oled-spi-kkui-template/src/` 的副本，改那边要同步；
-  本目录的 `joystick.rs` 比模板多一个 `Joystick::adc()` 借出 ADC1 的方法（火焰传感器与摇杆共用一个 ADC）。
+- 想让火苗跟着火势变：数字模块只给「有/没有」，要做大小得换回模拟量——模块若带 `AO` 脚，
+  把它接到 GPIO4 走 ADC 并按读数缩放 `FLAME_ROWS` 的半宽。
+- 灵敏度全部在电位器上，换模块或调门限都不用改代码。
+- `src/display.rs`、`src/joystick.rs` 是 `ssd1306-oled-spi-kkui-template/src/` 的副本，改那边要同步。

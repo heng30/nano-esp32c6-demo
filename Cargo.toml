@@ -44,6 +44,7 @@ members = [
   "ssd1306-oled-spi-kkui-ir-nec",
   "ssd1306-oled-spi-kkui-hc-sr04",
   "ssd1306-oled-spi-kkui-lm35dz",
+  "ssd1306-oled-spi-kkui-nes",
   "ssd1306-oled-spi-kkui-sw-520d",
   "ssd1306-oled-spi-kkui-hydz",
   "ssd1306-oled-spi-kkui-tone",
@@ -72,6 +73,10 @@ opt-level = "s"
 codegen-units = 1
 incremental = false
 overflow-checks = false
+
+# NES 内核是解释器热循环，`opt-level = "s"` 下实测 254 ms/帧；单独提到 3 让模拟器吃满。
+[profile.release.package.x-nes]
+opt-level = 3
 # strip = "debuginfo" # 会移除 defmt 调试信息
 
 # 全部 default-features = false。大部分依赖的特性所有成员一样，写在这里；
@@ -109,6 +114,10 @@ slint = { version = "1.19", default-features = false }
 slint-build = { version = "1.19", default-features = false, features = [
   "default",
 ] }
+
+# NES 内核：no_std 的 6502 + PPU。上游 0.1.2 的 no_std 路径没写 `extern crate alloc`，
+# 关掉 std 会在 mapper/rom 里报 `Box`/`Vec` 未定义，故随仓带一份打过 alloc 补丁的副本。
+x-nes = { path = "lib/x-nes", default-features = false }
 
 # 纯 core 的 Zigbee 协议栈（sans-io：协议层不知道 radio 在哪）。
 # 板端与宿主机上位机共用同一套 NWK/APS/ZCL，宿主机额外开 std。

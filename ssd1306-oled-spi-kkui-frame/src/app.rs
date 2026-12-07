@@ -194,14 +194,14 @@ static BOOL_SWITCH: BoolBinding = BoolBinding {
 /// 首页入口。
 static HOME_ITEMS: [HomeItem; 3] = [
     HomeItem {
-        label: Phrase::new("Settings", "设置"),
-        icon: HomeIcon::Static(ICON_SETTINGS),
-        target: &ROUTE_SETTINGS,
-    },
-    HomeItem {
         label: Phrase::new("Flame", "火焰"),
         icon: HomeIcon::Static(ICON_WAVE),
         target: &ROUTE_FLAME,
+    },
+    HomeItem {
+        label: Phrase::new("Settings", "设置"),
+        icon: HomeIcon::Static(ICON_SETTINGS),
+        target: &ROUTE_SETTINGS,
     },
     HomeItem {
         label: Phrase::new("About", "关于"),

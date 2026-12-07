@@ -107,11 +107,6 @@ impl Joystick {
         }
     }
 
-    /// 把 ADC1 借出去：火焰传感器挂在同一个 ADC 上，只能分时读。
-    pub fn adc(&mut self) -> &mut Adc<'static, ADC1<'static>, Blocking> {
-        &mut self.adc
-    }
-
     /// 采一拍，返回这一拍上报给 UI 的按键位掩码；键位变化时打一行，方便对着日志验方向。
     pub fn keys(&mut self) -> u8 {
         let raw_x = read_axis!(self.adc, &mut self.vrx);

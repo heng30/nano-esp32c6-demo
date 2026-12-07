@@ -1,0 +1,26 @@
+[package]
+name = "x-nes"
+version = "0.1.2"
+edition = "2024"
+rust-version = "1.97.0"
+description = "A minimal NES emulator library written in Rust, targeting everything from microcontrollers to modern desktops."
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/ChaoswareHQ/x-nes"
+
+[features]
+default = ["std"]
+# 把热函数放进 IRAM（`.rwtext`）：C6 的代码在 flash 上 XIP，取指命不中 cache 时流水会停。
+iram = []
+std = []
+ffi = []
+save_states = []
+rewind = []
+retroarch = []
+decompiler = []
+
+[lib]
+name = "nes"
+path = "src/lib.rs"
+
+[lints.clippy]
+all = "warn"
