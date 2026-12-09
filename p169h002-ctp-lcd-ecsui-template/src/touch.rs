@@ -31,6 +31,8 @@ pub struct Cst816<'d> {
     i2c: I2c<'d, Blocking>,
     /// 上一拍是否按着，用来区分按下沿与抬起沿。
     pressed: bool,
+    /// 上一拍是否读失败，只在状态翻转时打日志。
+    failing: bool,
 }
 
 impl<'d> Cst816<'d> {
@@ -38,6 +40,7 @@ impl<'d> Cst816<'d> {
         Self {
             i2c,
             pressed: false,
+            failing: false,
         }
     }
 
@@ -72,9 +75,16 @@ impl<'d> Cst816<'d> {
     fn sample(&mut self) -> Option<Sample> {
         let mut buf = [0u8; TOUCH_BYTES];
         if self.i2c.write_read(ADDR, &[REG_GESTURE], &mut buf).is_err() {
-            warn!("cst816 read failed");
+            if !self.failing {
+                self.failing = true;
+                warn!("cst816 read failed");
+            }
             self.pressed = false;
             return None;
+        }
+        if self.failing {
+            self.failing = false;
+            warn!("cst816 back online");
         }
         let points = buf[1] & 0x0F;
         Some(Sample {

@@ -14,6 +14,8 @@ mod display;
 mod surface;
 mod touch;
 
+use core::sync::atomic::Ordering;
+
 use defmt::info;
 use embassy_executor::Spawner;
 use esp_hal::{
@@ -35,7 +37,9 @@ const SPI_FREQ_MHZ: u32 = 40;
 /// 触摸的 I2C 速率（kHz），CST816T 支持到 400。
 const I2C_FREQ_KHZ: u32 = 400;
 /// 主循环节拍（毫秒）。
-const FRAME_MS: u32 = 20;
+const FRAME_MS: u32 = 8;
+/// 性能统计窗口（毫秒）。
+const STATS_MS: u32 = 2000;
 /// 背光点亮电平：转接板的 PWR 是 LED 负极，拉低才亮。
 const BACKLIGHT_ON: Level = Level::High;
 
@@ -110,12 +114,33 @@ async fn main(_spawner: Spawner) {
     }
     info!("ecsui demo running");
 
+    let mut frames = 0u32;
+    let mut busy_us = 0u64;
+    let mut window = esp_hal::time::Instant::now();
     loop {
         if let Some(event) = touch.poll() {
             app.backend.push(event);
         }
+        let started = esp_hal::time::Instant::now();
         if app.step() {
             break;
+        }
+        busy_us += started.elapsed().as_micros();
+        frames += 1;
+
+        let window_ms = window.elapsed().as_millis() as u32;
+        if window_ms >= STATS_MS {
+            let count = frames.max(1);
+            info!(
+                "fps={} step={}us blit={}us bytes={}",
+                count * 1000 / window_ms,
+                busy_us / u64::from(count),
+                u64::from(display::BLIT_US.swap(0, Ordering::Relaxed) / count),
+                display::BYTES_SENT.swap(0, Ordering::Relaxed) / count
+            );
+            frames = 0;
+            busy_us = 0;
+            window = esp_hal::time::Instant::now();
         }
         delay.delay_millis(FRAME_MS);
     }

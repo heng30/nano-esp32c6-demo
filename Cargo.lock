@@ -2055,8 +2055,8 @@ dependencies = [
  "ecsui-schema",
  "proc-macro2",
  "quote",
- "syn 2.0.119",
- "xrune",
+ "syn 3.0.10",
+ "xrune 0.1.0",
 ]
 
 [[package]]
@@ -2080,8 +2080,8 @@ dependencies = [
  "ecsui-schema",
  "proc-macro2",
  "quote",
- "syn 2.0.119",
- "xrune",
+ "syn 3.0.10",
+ "xrune 0.1.0",
 ]
 
 [[package]]
@@ -5623,7 +5623,7 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 2.0.119",
- "xrune",
+ "xrune 1.10.1",
 ]
 
 [[package]]
@@ -10940,6 +10940,17 @@ checksum = "ec7a2a501ed189703dba8b08142f057e887dfc4b2cc4db2d343ac6376ba3e0b9"
 
 [[package]]
 name = "xrune"
+version = "0.1.0"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 3.0.10",
+ "xrune-incant 0.1.0",
+ "xrune-nexus 0.1.0",
+]
+
+[[package]]
+name = "xrune"
 version = "1.10.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3c355b622f82128981c4abcac90314a31fce69264b1b638f66089c0d8bdffb26"
@@ -10947,8 +10958,18 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 2.0.119",
- "xrune-incant",
- "xrune-nexus",
+ "xrune-incant 1.10.1",
+ "xrune-nexus 1.10.1",
+]
+
+[[package]]
+name = "xrune-incant"
+version = "0.1.0"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 3.0.10",
+ "xrune-nexus 0.1.0",
 ]
 
 [[package]]
@@ -10960,7 +10981,17 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 2.0.119",
- "xrune-nexus",
+ "xrune-nexus 1.10.1",
+]
+
+[[package]]
+name = "xrune-nexus"
+version = "0.1.0"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 3.0.10",
+ "xrune-sigil 0.1.0",
 ]
 
 [[package]]
@@ -10972,7 +11003,16 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 2.0.119",
- "xrune-sigil",
+ "xrune-sigil 1.10.1",
+]
+
+[[package]]
+name = "xrune-sigil"
+version = "0.1.0"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 3.0.10",
 ]
 
 [[package]]

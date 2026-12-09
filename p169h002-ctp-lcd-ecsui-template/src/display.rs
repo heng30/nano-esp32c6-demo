@@ -2,6 +2,8 @@
 //!
 //! 显存是 240×320，280 行的可视区纵向居中（上下各 20 行不显示）。
 
+use core::sync::atomic::{AtomicU32, Ordering};
+
 use defmt::info;
 use ecsui::types::PhysicalRect;
 use esp_hal::{Blocking, delay::Delay, gpio::Output, spi::master::Spi};
@@ -131,6 +133,11 @@ const INIT: &[Init] = &[
     },
 ];
 
+/// 统计窗口内推出去的字节数，由主循环每两秒取走一次。
+pub static BYTES_SENT: AtomicU32 = AtomicU32::new(0);
+/// 统计窗口内 `blit` 花掉的微秒数（u32 够两秒窗口用）。
+pub static BLIT_US: AtomicU32 = AtomicU32::new(0);
+
 /// 已初始化的屏。
 pub struct Display<'d> {
     spi: Spi<'d, Blocking>,
@@ -185,6 +192,7 @@ impl<'d> Display<'d> {
 
     /// 递交 `frame` 里 `area` 盖住的那几行。`frame` 是整帧 RGB565（高字节在前）。
     pub fn blit(&mut self, frame: &[u8], area: PhysicalRect) {
+        let started = esp_hal::time::Instant::now();
         let stride = WIDTH as usize * 2;
         let x0 = area.x();
         let x1 = area.right() - 1;
@@ -200,5 +208,10 @@ impl<'d> Display<'d> {
             );
             self.command(RAMWR, &frame[start..end]);
         }
+        BYTES_SENT.fetch_add(
+            u32::from(area.width()) * u32::from(area.height()) * 2,
+            Ordering::Relaxed,
+        );
+        BLIT_US.fetch_add(started.elapsed().as_micros() as u32, Ordering::Relaxed);
     }
 }

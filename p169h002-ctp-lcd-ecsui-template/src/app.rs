@@ -35,12 +35,20 @@ const TRACK: Color = Color::rgb(51, 57, 68);
 
 // ------------------------------------------------------------------ 镜头几何
 
-const LENS_CX: f32 = 120.0;
-const LENS_CY: f32 = 90.0;
+/// 镜头视图边长：路径坐标就在这个正方形里，直接决定拖动时的重绘面积。
+const LENS_VIEW: u16 = 152;
+/// 镜头视图相对画布的左上角，让圆心落在 (120, 90)。
+const LENS_LEFT: i32 = 44;
+/// 镜头视图相对画布的左上角。
+const LENS_TOP: i32 = 2;
+const LENS_CX: f32 = LENS_VIEW as f32 / 2.0;
+const LENS_CY: f32 = LENS_VIEW as f32 / 2.0;
 /// 齿轮外圈半径。
-const GEAR_R: f32 = 56.0;
+const GEAR_R: f32 = 60.0;
 /// 光圈叶片外缘半径。
-const BLADE_R: f32 = 40.0;
+const BLADE_R: f32 = 43.0;
+/// 横向滑多少像素光圈变化一档（f 数）：整个镜头宽度 152 px 刚好走完 1.4→16。
+const DRAG_PX_PER_STOP: f32 = 20.0;
 const BLADES: usize = 7;
 
 /// 由光圈开合比（0 = 全开，1 = 收到最小）算出孔径半径与叶片旋角。
@@ -252,12 +260,10 @@ pub fn build(app: &mut App<BoardSurface>) -> Entity {
     let aperture = Rc::new(Signal::new(Fixed::from(4.0)));
     let reads = aperture.clone();
     let writes = aperture.clone();
+    let knob = aperture.clone();
     let focus = Rc::new(Signal::new(Fixed::from(1.2)));
     let focus_reads = focus.clone();
     let focus_writes = focus.clone();
-    let video = Rc::new(Signal::new(false));
-    let video_reads = video.clone();
-    let video_writes = video.clone();
     let flash = Rc::new(Signal::new(0_u8));
     let flash_reads = flash.clone();
     let flash_writes = flash.clone();
@@ -269,33 +275,16 @@ pub fn build(app: &mut App<BoardSurface>) -> Entity {
     app.add_system(decay_flash::system());
 
     app.compose(root, move |cx| {
-        // 状态行。
-        ui! {
-            Text ("Iris", position: Position::Absolute, left: 8, top: 6, font_size: 9,
-                  text_color: TEXT)
-        };
-        ui! {
-            Text ("3lens", position: Position::Absolute, left: 40, top: 7, font_size: 6,
-                  text_color: DIM)
-        };
-        ui! {
-            Text ("1/4", position: Position::Absolute, left: 72, top: 7, font_size: 6,
-                  text_color: DIM)
-        };
-        ui! {
-            Text ("Connected", position: Position::Absolute, left: 150, top: 7, font_size: 6,
-                  text_color: TEXT)
-        };
         let remaining = ui! {
-            Text ("1284", position: Position::Absolute, left: 212, top: 7, font_size: 6,
-                  text_color: DIM)
+            Text ("1284", position: Position::Absolute, left: 176, top: 240, font_size: 7,
+                  text_color: TEXT)
         };
         let remaining_bind = shots_reads.clone();
         cx.bind_property::<prop::TextContent>(remaining, move || remaining_bind.get().to_string());
 
         // 上半屏：镜头卡片。
         ui! {
-            View (position: Position::Absolute, left: 8, top: 20, width: 224, height: 130,
+            View (position: Position::Absolute, left: 8, top: 8, width: 224, height: 132,
                   bg_color: CARD, border_color: CARD_EDGE, border_width: 1, border_radius: 6)
         };
 
@@ -303,11 +292,11 @@ pub fn build(app: &mut App<BoardSurface>) -> Entity {
             Image (
                 src: ImageSource::Vector(ring_path(GEAR_R, GEAR_R - 4.0)),
                 position: Position::Absolute,
-                left: 0,
-                top: 0,
-                width: WIDTH,
-                height: WIDTH,
-                viewbox: WIDTH,
+                left: LENS_LEFT,
+                top: LENS_TOP,
+                width: LENS_VIEW,
+                height: LENS_VIEW,
+                viewbox: LENS_VIEW,
                 color: Color::rgb(38, 42, 50)
             )
         };
@@ -315,11 +304,11 @@ pub fn build(app: &mut App<BoardSurface>) -> Entity {
             Image (
                 src: ImageSource::Vector(gear_path(GEAR_R, GEAR_R - 6.0, 44)),
                 position: Position::Absolute,
-                left: 0,
-                top: 0,
-                width: WIDTH,
-                height: WIDTH,
-                viewbox: WIDTH,
+                left: LENS_LEFT,
+                top: LENS_TOP,
+                width: LENS_VIEW,
+                height: LENS_VIEW,
+                viewbox: LENS_VIEW,
                 color: Color::rgb(54, 59, 68)
             )
         };
@@ -327,11 +316,11 @@ pub fn build(app: &mut App<BoardSurface>) -> Entity {
             Image (
                 src: ImageSource::Vector(ring_path(GEAR_R - 6.0, GEAR_R - 10.0)),
                 position: Position::Absolute,
-                left: 0,
-                top: 0,
-                width: WIDTH,
-                height: WIDTH,
-                viewbox: WIDTH,
+                left: LENS_LEFT,
+                top: LENS_TOP,
+                width: LENS_VIEW,
+                height: LENS_VIEW,
+                viewbox: LENS_VIEW,
                 color: Color::rgb(25, 28, 34)
             )
         };
@@ -339,11 +328,11 @@ pub fn build(app: &mut App<BoardSurface>) -> Entity {
             Image (
                 src: ImageSource::Vector(ring_path(GEAR_R - 10.0, GEAR_R - 15.0)),
                 position: Position::Absolute,
-                left: 0,
-                top: 0,
-                width: WIDTH,
-                height: WIDTH,
-                viewbox: WIDTH,
+                left: LENS_LEFT,
+                top: LENS_TOP,
+                width: LENS_VIEW,
+                height: LENS_VIEW,
+                viewbox: LENS_VIEW,
                 color: Color::rgb(46, 51, 60)
             )
         };
@@ -351,11 +340,11 @@ pub fn build(app: &mut App<BoardSurface>) -> Entity {
             Image (
                 src: ImageSource::Vector(circle_path(GEAR_R - 15.0)),
                 position: Position::Absolute,
-                left: 0,
-                top: 0,
-                width: WIDTH,
-                height: WIDTH,
-                viewbox: WIDTH,
+                left: LENS_LEFT,
+                top: LENS_TOP,
+                width: LENS_VIEW,
+                height: LENS_VIEW,
+                viewbox: LENS_VIEW,
                 color: Color::rgb(27, 31, 37)
             )
         };
@@ -363,11 +352,11 @@ pub fn build(app: &mut App<BoardSurface>) -> Entity {
             Image (
                 src: ImageSource::Vector(ring_path(BLADE_R, BLADE_R - 2.0)),
                 position: Position::Absolute,
-                left: 0,
-                top: 0,
-                width: WIDTH,
-                height: WIDTH,
-                viewbox: WIDTH,
+                left: LENS_LEFT,
+                top: LENS_TOP,
+                width: LENS_VIEW,
+                height: LENS_VIEW,
+                viewbox: LENS_VIEW,
                 color: Color::rgb(22, 25, 30)
             )
         };
@@ -375,11 +364,11 @@ pub fn build(app: &mut App<BoardSurface>) -> Entity {
             Image (
                 src: ImageSource::Vector(marker_path()),
                 position: Position::Absolute,
-                left: 0,
-                top: 0,
-                width: WIDTH,
-                height: WIDTH,
-                viewbox: WIDTH,
+                left: LENS_LEFT,
+                top: LENS_TOP,
+                width: LENS_VIEW,
+                height: LENS_VIEW,
+                viewbox: LENS_VIEW,
                 color: ACCENT
             )
         };
@@ -388,22 +377,22 @@ pub fn build(app: &mut App<BoardSurface>) -> Entity {
         let blades = ui! {
             Image (
                 position: Position::Absolute,
-                left: 0,
-                top: 0,
-                width: WIDTH,
-                height: WIDTH,
-                viewbox: WIDTH,
+                left: LENS_LEFT,
+                top: LENS_TOP,
+                width: LENS_VIEW,
+                height: LENS_VIEW,
+                viewbox: LENS_VIEW,
                 color: Color::rgb(62, 68, 79)
             )
         };
         let opening = ui! {
             Image (
                 position: Position::Absolute,
-                left: 0,
-                top: 0,
-                width: WIDTH,
-                height: WIDTH,
-                viewbox: WIDTH,
+                left: LENS_LEFT,
+                top: LENS_TOP,
+                width: LENS_VIEW,
+                height: LENS_VIEW,
+                viewbox: LENS_VIEW,
                 color: ACCENT
             )
         };
@@ -416,14 +405,25 @@ pub fn build(app: &mut App<BoardSurface>) -> Entity {
             ImageSource::Vector(iris_opening_path(aperture_ratio(opening_signal.get())))
         });
 
+        // 镜头当横向拨杆：左滑放大光圈（f 数变小）、右滑收小，只吃位移增量所以按下不跳变。
+        ui! {
+            View (position: Position::Absolute, left: LENS_LEFT, top: LENS_TOP,
+                  width: LENS_VIEW, height: LENS_VIEW)
+            on DragMove {
+                let step = Fixed::from(event.dx.to_f32() / DRAG_PX_PER_STOP);
+                let next = knob.get() + step;
+                knob.set(next.clamp(Fixed::from(1.4), Fixed::from(16.0)));
+            }
+        };
+
         // 下半屏：曝光面板。
         ui! {
-            View (position: Position::Absolute, left: 8, top: 154, width: 224, height: 118,
+            View (position: Position::Absolute, left: 8, top: 144, width: 224, height: 128,
                   bg_color: CARD, border_color: CARD_EDGE, border_width: 1, border_radius: 6)
         };
 
         ui! {
-            Text ("Exposure", position: Position::Absolute, left: 16, top: 160, font_size: 7,
+            Text ("Exposure", position: Position::Absolute, left: 16, top: 152, font_size: 7,
                   text_color: LABEL)
         };
         for (index, (label, value)) in [("Aperture", "f/4"), ("Shutter", "1/250"), ("ISO", "100")]
@@ -432,20 +432,20 @@ pub fn build(app: &mut App<BoardSurface>) -> Entity {
         {
             let column = 16 + 74 * index as i32;
             ui! {
-                Text (label, position: Position::Absolute, left: column, top: 172, font_size: 5,
+                Text (label, position: Position::Absolute, left: column, top: 164, font_size: 5,
                       text_color: DIM)
             };
             ui! {
-                Text (value, position: Position::Absolute, left: column, top: 178, font_size: 8,
+                Text (value, position: Position::Absolute, left: column, top: 170, font_size: 8,
                       text_color: TEXT)
             };
         }
 
         ui! {
-            Text ("Aperture", position: Position::Absolute, left: 16, top: 194, font_size: 8,
+            Text ("Aperture", position: Position::Absolute, left: 16, top: 186, font_size: 8,
                   text_color: LABEL)
         };
-        ui! {
+        let aperture_slider = ui! {
             Slider (
                 id: "aperture",
                 min: Fixed::from(1.4),
@@ -453,9 +453,9 @@ pub fn build(app: &mut App<BoardSurface>) -> Entity {
                 value: Fixed::from(4.0),
                 position: Position::Absolute,
                 left: 16,
-                top: 204,
+                top: 196,
                 width: 150,
-                height: 10,
+                height: 12,
                 track_color: TRACK,
                 fill_color: ACCENT,
                 thumb_color: TEXT
@@ -463,19 +463,22 @@ pub fn build(app: &mut App<BoardSurface>) -> Entity {
                 writes.set(event.new);
             }
         };
+        // 旋钮改了信号，滑块 thumb 也要跟着走；SliderValue 是纯状态属性，不会反过来再发 ValueChanged。
+        let slider_reads = reads.clone();
+        cx.bind_property::<prop::SliderValue>(aperture_slider, move || slider_reads.get());
         for (index, label) in ["1.4", "2.8", "5.6", "8", "16"].into_iter().enumerate() {
             ui! {
-                Text (label, position: Position::Absolute, left: 16 + 32 * index as i32, top: 216,
+                Text (label, position: Position::Absolute, left: 16 + 32 * index as i32, top: 210,
                       font_size: 5, text_color: DIM)
             };
         }
 
         ui! {
-            Text ("Focus", position: Position::Absolute, left: 16, top: 228, font_size: 7,
+            Text ("Focus", position: Position::Absolute, left: 16, top: 224, font_size: 7,
                   text_color: LABEL)
         };
         let focus_readout = ui! {
-            Text ("0.6 m", position: Position::Absolute, left: 108, top: 228, font_size: 6,
+            Text ("0.6 m", position: Position::Absolute, left: 108, top: 224, font_size: 6,
                   text_color: LABEL)
         };
         let focus_text = focus_reads.clone();
@@ -488,9 +491,9 @@ pub fn build(app: &mut App<BoardSurface>) -> Entity {
                 value: Fixed::from(1.2),
                 position: Position::Absolute,
                 left: 16,
-                top: 238,
+                top: 234,
                 width: 150,
-                height: 8,
+                height: 10,
                 track_color: TRACK,
                 fill_color: TEXT,
                 thumb_color: TEXT
@@ -505,39 +508,9 @@ pub fn build(app: &mut App<BoardSurface>) -> Entity {
             };
         }
 
-        // 右下：模式标签 + 快门键 + 余量。
-        let photo_label = ui! {
-            Text ("Photo", position: Position::Absolute, left: 176, top: 194, font_size: 7,
-                  text_color: TEXT)
-        };
-        let video_label = ui! {
-            Text ("Video", position: Position::Absolute, left: 176, top: 206, font_size: 7,
-                  text_color: DIM)
-        };
-        let photo_bind = video_writes.clone();
-        let video_bind = video_writes.clone();
-        let photo_color = video_reads.clone();
-        let video_color = video_reads.clone();
-        cx.bind_property::<prop::TextColor>(photo_label, move || {
-            (if photo_color.get() { DIM } else { TEXT }).into()
-        });
-        cx.bind_property::<prop::TextColor>(video_label, move || {
-            (if video_color.get() { TEXT } else { DIM }).into()
-        });
+        // 右下：快门键 + 余量。
         ui! {
-            View (position: Position::Absolute, left: 176, top: 192, width: 44, height: 12)
-            on Tap {
-                photo_bind.set(false);
-            }
-        };
-        ui! {
-            View (position: Position::Absolute, left: 176, top: 204, width: 44, height: 12)
-            on Tap {
-                video_bind.set(true);
-            }
-        };
-        ui! {
-            View (position: Position::Absolute, left: 176, top: 218, width: 32, height: 32,
+            View (position: Position::Absolute, left: 176, top: 200, width: 32, height: 32,
                   bg_color: ACCENT, border_color: Color::rgb(240, 240, 244), border_width: 2,
                   border_radius: 16)
             on Tap {
@@ -546,11 +519,7 @@ pub fn build(app: &mut App<BoardSurface>) -> Entity {
             }
         };
         ui! {
-            Text ("photos", position: Position::Absolute, left: 176, top: 256, font_size: 5,
-                  text_color: DIM)
-        };
-        ui! {
-            Text ("left", position: Position::Absolute, left: 176, top: 264, font_size: 5,
+            Text ("photos left", position: Position::Absolute, left: 176, top: 254, font_size: 5,
                   text_color: DIM)
         };
 
