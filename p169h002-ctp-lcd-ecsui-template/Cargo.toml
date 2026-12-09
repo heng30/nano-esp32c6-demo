@@ -1,0 +1,17 @@
+[package]
+name = "p169h002-ctp-lcd-ecsui-template"
+version.workspace = true
+edition.workspace = true
+description = "P169H002-CTP 1.69 寸 240×280 ST7789 + CST816T 触摸屏上跑 ecsui 模拟器的光圈 demo"
+
+[dependencies]
+esp-hal.workspace = true
+esp-rtos.workspace = true
+esp-bootloader-esp-idf.workspace = true
+esp-alloc.workspace = true
+embassy-executor.workspace = true
+critical-section.workspace = true
+defmt.workspace = true
+rtt-target.workspace = true
+panic-rtt-target.workspace = true
+ecsui.workspace = true

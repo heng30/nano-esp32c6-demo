@@ -66,6 +66,7 @@ members = [
   "mp3-desktop",
   "mqtt-desktop",
   "zigbee-desktop",
+  "p169h002-ctp-lcd-ecsui-template",
 ]
 
 exclude = ["esp32c6-top50"]
@@ -109,6 +110,8 @@ ili9341 = { version = "0.6", default-features = false, features = ["graphics"] }
 
 # embedded-tls 的随机源要求 rand_core 0.6 的 CryptoRngCore。
 rand_core = { version = "0.6", default-features = false }
+
+ecsui = { path = "../ecsui", default-features = false }
 
 # 嵌入式 UI 框架：no_std + alloc，FramebufSurface 自带 RGB565 帧缓冲，软件光栅化。
 # 1 bit 屏不需要抗锯齿，故不开 quad-aa（默认特性里那个会画出灰边）。

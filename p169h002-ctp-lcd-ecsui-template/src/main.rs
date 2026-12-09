@@ -1,0 +1,122 @@
+//! P169H002-CTP（1.69 寸 240×280 ST7789 + CST816T 电容触摸）上跑 ecsui 的光圈 demo。
+//!
+//! 界面来自 `ecsui/examples/sim/demo.rs`，模拟器那套「帧缓冲 + 输入注入 + 心跳时钟」
+//! 换成本文件的板级实现：RGB565 帧缓冲走 SPI 推给屏，触点走 I2C 读回，时钟取
+//! `esp_hal::time::Instant`。没有按键，所有交互点按/拖动屏幕。
+
+#![no_std]
+#![no_main]
+
+extern crate alloc;
+
+mod app;
+mod display;
+mod surface;
+mod touch;
+
+use defmt::info;
+use embassy_executor::Spawner;
+use esp_hal::{
+    clock::CpuClock,
+    delay::Delay,
+    gpio::{Level, Output, OutputConfig},
+    i2c::master::{Config as I2cConfig, I2c},
+    spi::master::{Config as SpiConfig, Spi},
+    time::Rate,
+};
+use panic_rtt_target as _;
+
+esp_bootloader_esp_idf::esp_app_desc!();
+
+/// 堆大小：帧缓冲 240×280×2 ≈ 131 KB，其余留给 ecsui 的缓存与控件树。
+const HEAP_SIZE: usize = 320 * 1024;
+/// 屏的 SPI 时钟（MHz）。40 MHz 是 GPIO 矩阵下的实测上限。
+const SPI_FREQ_MHZ: u32 = 40;
+/// 触摸的 I2C 速率（kHz），CST816T 支持到 400。
+const I2C_FREQ_KHZ: u32 = 400;
+/// 主循环节拍（毫秒）。
+const FRAME_MS: u32 = 20;
+/// 背光点亮电平：转接板的 PWR 是 LED 负极，拉低才亮。
+const BACKLIGHT_ON: Level = Level::High;
+
+/// ecsui 的心跳时钟（纳秒）。
+fn clock_ns() -> u64 {
+    esp_hal::time::Instant::now()
+        .duration_since_epoch()
+        .as_micros()
+        * 1_000
+}
+
+#[esp_rtos::main]
+async fn main(_spawner: Spawner) {
+    rtt_target::rtt_init_defmt!();
+    esp_alloc::heap_allocator!(size: HEAP_SIZE);
+
+    let config = esp_hal::Config::default().with_cpu_clock(CpuClock::max());
+    let peripherals = esp_hal::init(config);
+
+    let timg0 = esp_hal::timer::timg::TimerGroup::new(peripherals.TIMG0);
+    esp_rtos::start(timg0.timer0, peripherals.FROM_CPU_INTR0);
+
+    ecsui::core::time::set_clock(clock_ns);
+
+    let mut delay = Delay::new();
+
+    // 接线见 README：SCK=GPIO6、SDA=GPIO7、CS=GPIO10、DC=GPIO11、RST=GPIO18、PWR=GPIO19。
+    let spi = Spi::new(
+        peripherals.SPI2,
+        SpiConfig::default().with_frequency(Rate::from_mhz(SPI_FREQ_MHZ)),
+    )
+    .expect("spi config")
+    .with_sck(peripherals.GPIO6)
+    .with_mosi(peripherals.GPIO7);
+    let mut screen = display::Display::new(
+        spi,
+        Output::new(peripherals.GPIO11, Level::Low, OutputConfig::default()),
+        Output::new(peripherals.GPIO10, Level::High, OutputConfig::default()),
+        Output::new(peripherals.GPIO18, Level::High, OutputConfig::default()),
+        &mut delay,
+    );
+
+    let surface = surface::BoardSurface::new(move |bytes: &[u8], area| {
+        screen.blit(bytes, area);
+    });
+
+    let mut app = ecsui::app::App::new(surface);
+    app.with_default_widgets().with_default_systems();
+    app::build(&mut app);
+
+    // 触摸：TRST=GPIO22 复位，I2C0 走 SCL=GPIO20、SDA=GPIO21。
+    let mut trst = Output::new(peripherals.GPIO22, Level::Low, OutputConfig::default());
+    trst.set_low();
+    delay.delay_millis(20u32);
+    trst.set_high();
+    delay.delay_millis(100u32);
+    let _backlight = Output::new(peripherals.GPIO19, BACKLIGHT_ON, OutputConfig::default());
+
+    let i2c = I2c::new(
+        peripherals.I2C0,
+        I2cConfig::default().with_frequency(Rate::from_khz(I2C_FREQ_KHZ)),
+    )
+    .expect("i2c config")
+    .with_scl(peripherals.GPIO20)
+    .with_sda(peripherals.GPIO21);
+    let mut touch = touch::Cst816::new(i2c);
+    // 自检：触摸若不是 I2C 的 CST816T，这里就会报出来，省得盯着不会动的屏猜。
+    match touch.probe() {
+        Some(true) => info!("touch: cst816t"),
+        Some(false) => info!("touch: i2c present, unknown chip"),
+        None => info!("touch: nothing on 0x15, check TSDA/TSCL/TRST"),
+    }
+    info!("ecsui demo running");
+
+    loop {
+        if let Some(event) = touch.poll() {
+            app.backend.push(event);
+        }
+        if app.step() {
+            break;
+        }
+        delay.delay_millis(FRAME_MS);
+    }
+}

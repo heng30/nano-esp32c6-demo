@@ -43,6 +43,7 @@ nanoESP32-C6（MuseLab v1.0），模组为 `ESP32-C6-WROOM-1-N16`（芯片 rev v
 | `ili9341-lcd-lvgl/` | 同一块屏跑 `lvgl 9.6`（`lvgl-rust` 安全包装）：`lv_image` 旋转唱片 + `lv_line` 唱臂 + `lv_bar` 进度 + `lv_label` 滚动歌词，需要交叉 C 工具链（`nix-shell`） | [链接](ili9341-lcd-lvgl/README.md) |
 | `ili9341-lcd-secondary-screen/` | 同一块屏当桌面副屏：串口或 WiFi（板子作 TCP 服务端，两者可同时）收上位机推来的 320×240 帧，只重画变化的 16×16 块 | [链接](ili9341-lcd-secondary-screen/README.md) |
 | `ili9341-lcd-video-player/` | 无声视频播放器：AVI（MJPEG，320×240 原片内嵌）循环播到同一块屏，`zune-jpeg` 软解后就地压成 RGB565，复用 `ili9341-lcd` 的并口驱动，实测 8 fps | [链接](ili9341-lcd-video-player/README.md) |
+| `p169h002-ctp-lcd-ecsui-template/` | P169H002-CTP 1.69 寸 240×280 屏（ST7789V 4 线 SPI + CST816T 电容触摸）上跑 `ecsui`：界面搬自 `ecsui/examples/sim` 的光圈 demo 并按竖屏重排，帧缓冲 RGB565 按脏区逐行推给屏，触点走 I2C 转成指针事件；FPC-0.5-18P 转接板的接线见 crate 内 README | [链接](p169h002-ctp-lcd-ecsui-template/README.md) |
 | `ssd1306-oled-spi-kkui/` | 0.96 寸 SSD1306 128×64 OLED（SPI，5 根 GPIO）上跑 `kk-ui-rs 0.5` 的模拟例子：画布就是屏的 GDDRAM，整帧一次递交，12 个页面含动图/图标/控件/运行时四个自绘页 | [链接](ssd1306-oled-spi-kkui/README.md) |
 | `ssd1306-oled-spi-kkui-music/` | 同一块屏用 `kk-ui-rs 0.5` 画音乐播放器：左边自绘转盘（纹路环 + 33⅓ rpm 标记线 + 唱臂唱针），右边曲名 / 进度条 / 两句歌词（当前句反白）；无按键，36 秒循环 | [链接](ssd1306-oled-spi-kkui-music/README.md) |
 | `ssd1306-oled-spi-kkui-fractal/` | 同一块屏用 `kk-ui-rs 0.5` 跑曼德博集合缩放动画：自绘页逐像素算分形，Q16.16 定点，4×4 Bayer 抖动压成 1 bit，16× 放大往返 96 秒，左上角叠放大倍数 | [链接](ssd1306-oled-spi-kkui-fractal/README.md) |
