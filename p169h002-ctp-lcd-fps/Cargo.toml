@@ -1,0 +1,13 @@
+[package]
+name = "p169h002-ctp-lcd-fps"
+version.workspace = true
+edition.workspace = true
+description = "P169H002-CTP 1.69 寸 240×280 ST7789 屏的刷屏上限测试：扫 20/40/60/80 MHz，量整块与逐行两种递交方式的 fps"
+
+[dependencies]
+esp-hal.workspace = true
+esp-bootloader-esp-idf.workspace = true
+static_cell.workspace = true
+defmt.workspace = true
+rtt-target.workspace = true
+panic-rtt-target.workspace = true

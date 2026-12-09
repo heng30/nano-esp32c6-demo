@@ -67,6 +67,7 @@ members = [
   "mqtt-desktop",
   "zigbee-desktop",
   "p169h002-ctp-lcd-ecsui-template",
+  "p169h002-ctp-lcd-fps",
 ]
 
 exclude = ["esp32c6-top50"]

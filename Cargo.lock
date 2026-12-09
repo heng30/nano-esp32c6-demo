@@ -6396,6 +6396,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "p169h002-ctp-lcd-fps"
+version = "0.1.0"
+dependencies = [
+ "defmt 1.2.0",
+ "esp-bootloader-esp-idf",
+ "esp-hal",
+ "panic-rtt-target",
+ "rtt-target",
+ "static_cell",
+]
+
+[[package]]
 name = "p256"
 version = "0.13.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
