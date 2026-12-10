@@ -16,7 +16,7 @@ mod touch;
 
 use core::sync::atomic::Ordering;
 
-use defmt::info;
+use defmt::{info, warn};
 use embassy_executor::Spawner;
 use esp_hal::{
     clock::CpuClock,
@@ -111,6 +111,10 @@ async fn main(_spawner: Spawner) {
         Some(true) => info!("touch: cst816t"),
         Some(false) => info!("touch: i2c present, unknown chip"),
         None => info!("touch: nothing on 0x15, check TSDA/TSCL/TRST"),
+    }
+    // 关掉芯片的自动休眠与自动复位，否则闲置 2 s 后第一下触摸会被丢弃、长按 5 s 会被芯片复位。
+    if !touch.init() {
+        warn!("touch: config write failed, taps may be dropped after 2s idle");
     }
     info!("ecsui demo running");
 

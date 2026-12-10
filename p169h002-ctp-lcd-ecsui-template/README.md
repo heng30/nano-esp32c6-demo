@@ -66,7 +66,11 @@ cargo run --release      # 构建 + 烧录 + RTT 日志
   ST7789 要的高字节在前，flush 回调不用再转换。
 - **触摸**：`src/touch.rs` 每拍读 `0x01` 起 6 字节（手势、点数、XH/XL、YH/YL），
   按下沿 / 移动 / 抬起分别翻成 `PointerDown` / `PointerMove` / `PointerUp`。
-  事件只留一个槽，主循环每 20 ms 取一次，够这个 demo 用。
+  事件只留一个槽，主循环每 8 ms 取一次。
+- **触摸灵敏度靠关两个默认行为**：CST816T 出厂 `0xFE = 0`（2 s 无触摸进 standby，
+  进 standby 后第一下触摸只唤醒、不上报）与 `0xFB = 5`（5 s 有触摸但无有效手势就复位芯片，
+  长按拖拽会被打断）。`Cst816::init()` 把 `0xFB` 写 0、`0xFE` 写 1，代价是动态模式常开、
+  多约 1.6 mA。不写这两个寄存器，屏会表现出「闲置后要点两下」「短按要按住很久才认」。
 - **时钟**：ecsui 在 `no_std` 上要外部注入时钟，`main` 里 `set_clock(clock_ns)` 用
   `esp_hal::time::Instant` 的微秒数乘 1000。
 - **界面**：`src/app.rs` 是 `ecsui/examples/sim/demo.rs` 的重排版，360×258 的左右并排改成

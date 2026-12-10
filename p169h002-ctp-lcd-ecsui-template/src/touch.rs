@@ -15,6 +15,18 @@ const TOUCH_BYTES: usize = 6;
 const REG_CHIP_ID: u8 = 0xA7;
 /// CST816T 的 ChipID。
 const CHIP_ID_CST816T: u8 = 0xB5;
+/// 自动复位时间（秒）：默认 5，有触摸但无有效手势就复位芯片，长按拖拽会被它打断。
+const REG_AUTO_RESET: u8 = 0xFB;
+/// 禁止自动休眠：默认 0 即 2 s 无触摸进 standby，进 standby 后第一下触摸只唤醒、不上报。
+const REG_DIS_AUTO_SLEEP: u8 = 0xFE;
+
+/// 开机要写的配置寄存器。
+const INIT_REGS: [(u8, u8); 2] = [
+    // 0 = 关掉自动复位，免得拖着光圈旋钮被芯片自己复位。
+    (REG_AUTO_RESET, 0x00),
+    // 非 0 = 关掉自动休眠，代价是动态模式常开、多约 1.6 mA。
+    (REG_DIS_AUTO_SLEEP, 0x01),
+];
 
 /// 一次采样结果。
 struct Sample {
@@ -52,6 +64,17 @@ impl<'d> Cst816<'d> {
             .write_read(ADDR, &[REG_CHIP_ID], &mut id)
             .ok()
             .map(|_| id[0] == CHIP_ID_CST816T)
+    }
+
+    /// 写配置寄存器；返回是否全部写成功。
+    pub fn init(&mut self) -> bool {
+        let mut ok = true;
+        for (reg, value) in INIT_REGS {
+            if self.i2c.write(ADDR, &[reg, value]).is_err() {
+                ok = false;
+            }
+        }
+        ok
     }
 
     /// 采样一次并给出事件；状态没变且没移动时返回 `None`。
