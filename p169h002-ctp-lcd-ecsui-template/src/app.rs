@@ -8,12 +8,15 @@ use alloc::{format, rc::Rc, string::String, string::ToString, vec::Vec};
 use ecsui::app::App;
 use ecsui::core::reactive::Signal;
 use ecsui::ecs::{DeltaTimeMs, Entity};
+use ecsui::input::event::gesture::GestureSelectors;
 use ecsui::render::path::{Path, PathCmd};
 use ecsui::types::{Color, Dimension, Fixed, Point};
-use ecsui::ui;
+use ecsui::ui::UiScope;
+use ecsui::ui::Widget;
+use ecsui::ui::element::{image, slider, text, view};
 use ecsui::ui::layout::{LayoutStyle, Position};
 use ecsui::ui::property::prop;
-use ecsui::ui::widgets::{Image, Slider, Text, image::ImageSource};
+use ecsui::ui::widgets::{Image, Slider, image::ImageSource};
 
 use crate::surface::BoardSurface;
 
@@ -232,6 +235,23 @@ fn focus_label(value: Fixed) -> String {
 
 // ------------------------------------------------------------------ 界面
 
+/// 挂一枚铺满镜头视图的绝对定位矢量图层，返回该节点。
+fn lens_image(cx: &mut UiScope<'_>, src: ImageSource, color: Color) -> Entity {
+    let node = cx.mount(
+        image(src.clone())
+            .position(Position::Absolute)
+            .left(LENS_LEFT)
+            .top(LENS_TOP)
+            .width(LENS_VIEW)
+            .height(LENS_VIEW),
+    );
+    cx.attach(
+        node,
+        Image::new(src).with_viewbox(LENS_VIEW).with_color(color),
+    );
+    node
+}
+
 /// 拍照闪光的剩余强度，由系统逐帧衰减。
 struct ShutterFlash(Rc<Signal<u8>>);
 
@@ -275,127 +295,66 @@ pub fn build(app: &mut App<BoardSurface>) -> Entity {
     app.add_system(decay_flash::system());
 
     app.compose(root, move |cx| {
-        let remaining = ui! {
-            Text ("1284", position: Position::Absolute, left: 176, top: 240, font_size: 7,
-                  text_color: TEXT)
-        };
+        let remaining = cx.mount(
+            text("1284")
+                .position(Position::Absolute)
+                .left(176)
+                .top(240)
+                .font_size(7)
+                .text_color(TEXT),
+        );
         let remaining_bind = shots_reads.clone();
         cx.bind_property::<prop::TextContent>(remaining, move || remaining_bind.get().to_string());
 
         // 上半屏：镜头卡片。
-        ui! {
-            View (position: Position::Absolute, left: 8, top: 8, width: 224, height: 132,
-                  bg_color: CARD, border_color: CARD_EDGE, border_width: 1, border_radius: 6)
-        };
+        cx.mount(
+            view()
+                .position(Position::Absolute)
+                .left(8)
+                .top(8)
+                .width(224)
+                .height(132)
+                .bg_color(CARD)
+                .border_color(CARD_EDGE)
+                .border_width(1)
+                .border_radius(6),
+        );
 
-        ui! {
-            Image (
-                src: ImageSource::Vector(ring_path(GEAR_R, GEAR_R - 4.0)),
-                position: Position::Absolute,
-                left: LENS_LEFT,
-                top: LENS_TOP,
-                width: LENS_VIEW,
-                height: LENS_VIEW,
-                viewbox: LENS_VIEW,
-                color: Color::rgb(38, 42, 50)
-            )
-        };
-        ui! {
-            Image (
-                src: ImageSource::Vector(gear_path(GEAR_R, GEAR_R - 6.0, 44)),
-                position: Position::Absolute,
-                left: LENS_LEFT,
-                top: LENS_TOP,
-                width: LENS_VIEW,
-                height: LENS_VIEW,
-                viewbox: LENS_VIEW,
-                color: Color::rgb(54, 59, 68)
-            )
-        };
-        ui! {
-            Image (
-                src: ImageSource::Vector(ring_path(GEAR_R - 6.0, GEAR_R - 10.0)),
-                position: Position::Absolute,
-                left: LENS_LEFT,
-                top: LENS_TOP,
-                width: LENS_VIEW,
-                height: LENS_VIEW,
-                viewbox: LENS_VIEW,
-                color: Color::rgb(25, 28, 34)
-            )
-        };
-        ui! {
-            Image (
-                src: ImageSource::Vector(ring_path(GEAR_R - 10.0, GEAR_R - 15.0)),
-                position: Position::Absolute,
-                left: LENS_LEFT,
-                top: LENS_TOP,
-                width: LENS_VIEW,
-                height: LENS_VIEW,
-                viewbox: LENS_VIEW,
-                color: Color::rgb(46, 51, 60)
-            )
-        };
-        ui! {
-            Image (
-                src: ImageSource::Vector(circle_path(GEAR_R - 15.0)),
-                position: Position::Absolute,
-                left: LENS_LEFT,
-                top: LENS_TOP,
-                width: LENS_VIEW,
-                height: LENS_VIEW,
-                viewbox: LENS_VIEW,
-                color: Color::rgb(27, 31, 37)
-            )
-        };
-        ui! {
-            Image (
-                src: ImageSource::Vector(ring_path(BLADE_R, BLADE_R - 2.0)),
-                position: Position::Absolute,
-                left: LENS_LEFT,
-                top: LENS_TOP,
-                width: LENS_VIEW,
-                height: LENS_VIEW,
-                viewbox: LENS_VIEW,
-                color: Color::rgb(22, 25, 30)
-            )
-        };
-        ui! {
-            Image (
-                src: ImageSource::Vector(marker_path()),
-                position: Position::Absolute,
-                left: LENS_LEFT,
-                top: LENS_TOP,
-                width: LENS_VIEW,
-                height: LENS_VIEW,
-                viewbox: LENS_VIEW,
-                color: ACCENT
-            )
-        };
+        lens_image(
+            cx,
+            ImageSource::Vector(ring_path(GEAR_R, GEAR_R - 4.0)),
+            Color::rgb(38, 42, 50),
+        );
+        lens_image(
+            cx,
+            ImageSource::Vector(gear_path(GEAR_R, GEAR_R - 6.0, 44)),
+            Color::rgb(54, 59, 68),
+        );
+        lens_image(
+            cx,
+            ImageSource::Vector(ring_path(GEAR_R - 6.0, GEAR_R - 10.0)),
+            Color::rgb(25, 28, 34),
+        );
+        lens_image(
+            cx,
+            ImageSource::Vector(ring_path(GEAR_R - 10.0, GEAR_R - 15.0)),
+            Color::rgb(46, 51, 60),
+        );
+        lens_image(
+            cx,
+            ImageSource::Vector(circle_path(GEAR_R - 15.0)),
+            Color::rgb(27, 31, 37),
+        );
+        lens_image(
+            cx,
+            ImageSource::Vector(ring_path(BLADE_R, BLADE_R - 2.0)),
+            Color::rgb(22, 25, 30),
+        );
+        lens_image(cx, ImageSource::Vector(marker_path()), ACCENT);
 
         // 光圈叶片随滑块开合：src 绑定到 Aperture 信号，滑块一动就重算路径。
-        let blades = ui! {
-            Image (
-                position: Position::Absolute,
-                left: LENS_LEFT,
-                top: LENS_TOP,
-                width: LENS_VIEW,
-                height: LENS_VIEW,
-                viewbox: LENS_VIEW,
-                color: Color::rgb(62, 68, 79)
-            )
-        };
-        let opening = ui! {
-            Image (
-                position: Position::Absolute,
-                left: LENS_LEFT,
-                top: LENS_TOP,
-                width: LENS_VIEW,
-                height: LENS_VIEW,
-                viewbox: LENS_VIEW,
-                color: ACCENT
-            )
-        };
+        let blades = lens_image(cx, ImageSource::default(), Color::rgb(62, 68, 79));
+        let opening = lens_image(cx, ImageSource::default(), ACCENT);
         let blade_signal = reads.clone();
         let opening_signal = reads.clone();
         cx.bind_property::<prop::ImageSource>(blades, move || {
@@ -406,128 +365,179 @@ pub fn build(app: &mut App<BoardSurface>) -> Entity {
         });
 
         // 镜头当横向拨杆：左滑放大光圈（f 数变小）、右滑收小，只吃位移增量所以按下不跳变。
-        ui! {
-            View (position: Position::Absolute, left: LENS_LEFT, top: LENS_TOP,
-                  width: LENS_VIEW, height: LENS_VIEW)
-            on DragMove {
-                let step = Fixed::from(event.dx.to_f32() / DRAG_PX_PER_STOP);
-                let next = knob.get() + step;
-                knob.set(next.clamp(Fixed::from(1.4), Fixed::from(16.0)));
-            }
-        };
+        cx.mount(
+            view()
+                .position(Position::Absolute)
+                .left(LENS_LEFT)
+                .top(LENS_TOP)
+                .width(LENS_VIEW)
+                .height(LENS_VIEW)
+                .on(Widget::DragMove, "on DragMove", move |event| {
+                    let step = Fixed::from(event.dx.to_f32() / DRAG_PX_PER_STOP);
+                    let next = knob.get() + step;
+                    knob.set(next.clamp(Fixed::from(1.4), Fixed::from(16.0)));
+                }),
+        );
 
         // 下半屏：曝光面板。
-        ui! {
-            View (position: Position::Absolute, left: 8, top: 144, width: 224, height: 128,
-                  bg_color: CARD, border_color: CARD_EDGE, border_width: 1, border_radius: 6)
-        };
+        cx.mount(
+            view()
+                .position(Position::Absolute)
+                .left(8)
+                .top(144)
+                .width(224)
+                .height(128)
+                .bg_color(CARD)
+                .border_color(CARD_EDGE)
+                .border_width(1)
+                .border_radius(6),
+        );
 
-        ui! {
-            Text ("Exposure", position: Position::Absolute, left: 16, top: 152, font_size: 7,
-                  text_color: LABEL)
-        };
+        cx.mount(
+            text("Exposure")
+                .position(Position::Absolute)
+                .left(16)
+                .top(152)
+                .font_size(7)
+                .text_color(LABEL),
+        );
         for (index, (label, value)) in [("Aperture", "f/4"), ("Shutter", "1/250"), ("ISO", "100")]
             .into_iter()
             .enumerate()
         {
             let column = 16 + 74 * index as i32;
-            ui! {
-                Text (label, position: Position::Absolute, left: column, top: 164, font_size: 5,
-                      text_color: DIM)
-            };
-            ui! {
-                Text (value, position: Position::Absolute, left: column, top: 170, font_size: 8,
-                      text_color: TEXT)
-            };
+            cx.mount(
+                text(label)
+                    .position(Position::Absolute)
+                    .left(column)
+                    .top(164)
+                    .font_size(5)
+                    .text_color(DIM),
+            );
+            cx.mount(
+                text(value)
+                    .position(Position::Absolute)
+                    .left(column)
+                    .top(170)
+                    .font_size(8)
+                    .text_color(TEXT),
+            );
         }
 
-        ui! {
-            Text ("Aperture", position: Position::Absolute, left: 16, top: 186, font_size: 8,
-                  text_color: LABEL)
-        };
-        let aperture_slider = ui! {
-            Slider (
-                id: "aperture",
-                min: Fixed::from(1.4),
-                max: Fixed::from(16.0),
-                value: Fixed::from(4.0),
-                position: Position::Absolute,
-                left: 16,
-                top: 196,
-                width: 150,
-                height: 12,
-                track_color: TRACK,
-                fill_color: ACCENT,
-                thumb_color: TEXT
-            ) on ValueChanged {
-                writes.set(event.new);
-            }
-        };
-        // 旋钮改了信号，滑块 thumb 也要跟着走；SliderValue 是纯状态属性，不会反过来再发 ValueChanged。
+        cx.mount(
+            text("Aperture")
+                .position(Position::Absolute)
+                .left(16)
+                .top(186)
+                .font_size(8)
+                .text_color(LABEL),
+        );
         let slider_reads = reads.clone();
-        cx.bind_property::<prop::SliderValue>(aperture_slider, move || slider_reads.get());
+        cx.mount(
+            slider(Fixed::from(1.4), Fixed::from(16.0))
+                .named("aperture")
+                .position(Position::Absolute)
+                .left(16)
+                .top(196)
+                .width(150)
+                .height(12)
+                .recipe(|b| b.track_color(TRACK).fill_color(ACCENT).thumb_color(TEXT))
+                // 旋钮改了信号，滑块 thumb 也要跟着走；SliderValue 是纯状态属性，不会反过来再发 ValueChanged。
+                .bind_property::<prop::SliderValue>(move || slider_reads.get())
+                .on(Slider::ValueChanged, "on ValueChanged", move |event| {
+                    writes.set(event.new);
+                }),
+        );
         for (index, label) in ["1.4", "2.8", "5.6", "8", "16"].into_iter().enumerate() {
-            ui! {
-                Text (label, position: Position::Absolute, left: 16 + 32 * index as i32, top: 210,
-                      font_size: 5, text_color: DIM)
-            };
+            cx.mount(
+                text(label)
+                    .position(Position::Absolute)
+                    .left(16 + 32 * index as i32)
+                    .top(210)
+                    .font_size(5)
+                    .text_color(DIM),
+            );
         }
 
-        ui! {
-            Text ("Focus", position: Position::Absolute, left: 16, top: 224, font_size: 7,
-                  text_color: LABEL)
-        };
-        let focus_readout = ui! {
-            Text ("0.6 m", position: Position::Absolute, left: 108, top: 224, font_size: 6,
-                  text_color: LABEL)
-        };
+        cx.mount(
+            text("Focus")
+                .position(Position::Absolute)
+                .left(16)
+                .top(224)
+                .font_size(7)
+                .text_color(LABEL),
+        );
+        let focus_readout = cx.mount(
+            text("0.6 m")
+                .position(Position::Absolute)
+                .left(108)
+                .top(224)
+                .font_size(6)
+                .text_color(LABEL),
+        );
         let focus_text = focus_reads.clone();
         cx.bind_property::<prop::TextContent>(focus_readout, move || focus_label(focus_text.get()));
-        ui! {
-            Slider (
-                id: "focus",
-                min: Fixed::from(0.5),
-                max: Fixed::from(5.0),
-                value: Fixed::from(1.2),
-                position: Position::Absolute,
-                left: 16,
-                top: 234,
-                width: 150,
-                height: 10,
-                track_color: TRACK,
-                fill_color: TEXT,
-                thumb_color: TEXT
-            ) on ValueChanged {
-                focus_writes.set(event.new);
-            }
-        };
+        cx.mount(
+            slider(Fixed::from(0.5), Fixed::from(5.0))
+                .named("focus")
+                .position(Position::Absolute)
+                .left(16)
+                .top(234)
+                .width(150)
+                .height(10)
+                .recipe(|b| b.track_color(TRACK).fill_color(TEXT).thumb_color(TEXT))
+                .bind_property::<prop::SliderValue>(|| Fixed::from(1.2))
+                .on(Slider::ValueChanged, "on ValueChanged", move |event| {
+                    focus_writes.set(event.new);
+                }),
+        );
         for (index, label) in ["0.5", "1", "2", "5", "mf"].into_iter().enumerate() {
-            ui! {
-                Text (label, position: Position::Absolute, left: 16 + 32 * index as i32, top: 248,
-                      font_size: 5, text_color: DIM)
-            };
+            cx.mount(
+                text(label)
+                    .position(Position::Absolute)
+                    .left(16 + 32 * index as i32)
+                    .top(248)
+                    .font_size(5)
+                    .text_color(DIM),
+            );
         }
 
         // 右下：快门键 + 余量。
-        ui! {
-            View (position: Position::Absolute, left: 176, top: 200, width: 32, height: 32,
-                  bg_color: ACCENT, border_color: Color::rgb(240, 240, 244), border_width: 2,
-                  border_radius: 16)
-            on Tap {
-                flash_writes.set(255);
-                shots_writes.set(shots_writes.get() - 1);
-            }
-        };
-        ui! {
-            Text ("photos left", position: Position::Absolute, left: 176, top: 254, font_size: 5,
-                  text_color: DIM)
-        };
+        cx.mount(
+            view()
+                .position(Position::Absolute)
+                .left(176)
+                .top(200)
+                .width(32)
+                .height(32)
+                .bg_color(ACCENT)
+                .border_color(Color::rgb(240, 240, 244))
+                .border_width(2)
+                .border_radius(16)
+                .on(Widget::Tap, "on Tap", move |_| {
+                    flash_writes.set(255);
+                    shots_writes.set(shots_writes.get() - 1);
+                }),
+        );
+        cx.mount(
+            text("photos left")
+                .position(Position::Absolute)
+                .left(176)
+                .top(254)
+                .font_size(5)
+                .text_color(DIM),
+        );
 
         // 闪光层：拍照后整屏马白一下，由 decay_flash 逐帧淡出。
-        let flash_layer = ui! {
-            View (position: Position::Absolute, left: 0, top: 0, width: WIDTH, height: HEIGHT,
-                  bg_color: Color::rgba(255, 255, 255, 0))
-        };
+        let flash_layer = cx.mount(
+            view()
+                .position(Position::Absolute)
+                .left(0)
+                .top(0)
+                .width(WIDTH)
+                .height(HEIGHT)
+                .bg_color(Color::rgba(255, 255, 255, 0)),
+        );
         let flash_bind = flash_reads.clone();
         cx.bind_property::<prop::BackgroundColor>(flash_layer, move || {
             Color::rgba(255, 255, 255, flash_bind.get()).into()
