@@ -33,6 +33,7 @@ nanoESP32-C6（MuseLab v1.0），模组为 `ESP32-C6-WROOM-1-N16`（芯片 rev v
 |---|---|---|
 | `http-ping/` | 起 WiFi AP（`esp32c6` / `12345678` / `192.168.2.1`），`GET /ping` 回 `pong` 并闪板载 RGB，内置 DHCP 服务端 | crate 内常量为准 |
 | `rainbow/` | 板载 WS2812B（GPIO8）彩虹循环，`esp-hal-smartled` + RMT，无 embassy | 见 `src/main.rs` 注释 |
+| `uart-ttl/` | 外部 USB-TTL 模块经 UART1（TX=GPIO4 / RX=GPIO5，115200）与板子通信：收到什么原样回显，每秒再主动发一行心跳 | [链接](uart-ttl/README.md) |
 | `micro-sd-spi/` | microSD 卡 SPI 挂 FAT32（`embedded-sdmmc`）：不是 FAT32 就格式化并建测试目录与文件，已是则报大小 + 递归列目录；**卡座 VCC 要接 5V** | [链接](micro-sd-spi/README.md) |
 | `max-98357a-amp/` | MAX98357A I2S 单声道功放轮流播放内嵌 WAV 与 MP3（44.1 kHz 立体声，一轮约 16.7 s），`esp_hal::i2s` + DMA，MP3 用 `threepm` 定点解码 | [链接](max-98357a-amp/README.md) |
 | `3461BS/` | 0.36 吋 4 位共阳数码管动态扫描，每秒加一 | [链接](3461BS/README.md) |
@@ -44,6 +45,7 @@ nanoESP32-C6（MuseLab v1.0），模组为 `ESP32-C6-WROOM-1-N16`（芯片 rev v
 | `ili9341-lcd-secondary-screen/` | 同一块屏当桌面副屏：串口或 WiFi（板子作 TCP 服务端，两者可同时）收上位机推来的 320×240 帧，只重画变化的 16×16 块 | [链接](ili9341-lcd-secondary-screen/README.md) |
 | `ili9341-lcd-video-player/` | 无声视频播放器：AVI（MJPEG，320×240 原片内嵌）循环播到同一块屏，`zune-jpeg` 软解后就地压成 RGB565，复用 `ili9341-lcd` 的并口驱动，实测 8 fps | [链接](ili9341-lcd-video-player/README.md) |
 | `p169h002-ctp-lcd-ecsui-template/` | P169H002-CTP 1.69 寸 240×280 屏（ST7789V 4 线 SPI + CST816T 电容触摸）上跑 `ecsui`：界面搬自 `ecsui/examples/sim` 的光圈 demo 并按竖屏重排，帧缓冲 RGB565 按脏区逐行推给屏，触点走 I2C 转成指针事件；FPC-0.5-18P 转接板的接线见 crate 内 README | [链接](p169h002-ctp-lcd-ecsui-template/README.md) |
+| `p169h002-ctp-lcd-imu/` | 同一块 240×280 ST7789 屏上跑 `ecsui`：MPU-6050（I2C0，SCL=GPIO2 / SDA=GPIO3）每 8 ms 采一次，上半屏是每帧重建 `Path` 的线框立方体 + 红绿蓝三根坐标轴（横滚/俯仰由加速度反算、偏航靠陀螺积分），下半屏四行读数；`no_std` 没有 `f32` 三角函数，泰勒展开 + minimax 多项式 + 牛顿迭代自己写 | [链接](p169h002-ctp-lcd-imu/README.md) |
 | `p169h002-ctp-lcd-fps/` | 同一块 240×280 ST7789 屏的刷屏上限测试：不跑 UI，逐档扫 20/40/60/80 MHz，各测「整块窗口一次设好」与「逐行设窗口」两种递交方式的 fps 与 kBps | [链接](p169h002-ctp-lcd-fps/README.md) |
 | `ssd1306-oled-spi-kkui/` | 0.96 寸 SSD1306 128×64 OLED（SPI，5 根 GPIO）上跑 `kk-ui-rs 0.5` 的模拟例子：画布就是屏的 GDDRAM，整帧一次递交，12 个页面含动图/图标/控件/运行时四个自绘页 | [链接](ssd1306-oled-spi-kkui/README.md) |
 | `ssd1306-oled-spi-kkui-music/` | 同一块屏用 `kk-ui-rs 0.5` 画音乐播放器：左边自绘转盘（纹路环 + 33⅓ rpm 标记线 + 唱臂唱针），右边曲名 / 进度条 / 两句歌词（当前句反白）；无按键，36 秒循环 | [链接](ssd1306-oled-spi-kkui-music/README.md) |

@@ -1,0 +1,17 @@
+[package]
+name = "uart-ttl"
+version.workspace = true
+edition.workspace = true
+description = "外部 USB-TTL 模块经 UART1（TX=GPIO4 / RX=GPIO5）与板子通信：回显 + 每秒心跳"
+
+[dependencies]
+esp-hal.workspace = true
+esp-rtos.workspace = true
+esp-bootloader-esp-idf.workspace = true
+embassy-executor.workspace = true
+embassy-time.workspace = true
+embedded-io-async.workspace = true
+heapless.workspace = true
+defmt.workspace = true
+rtt-target.workspace = true
+panic-rtt-target.workspace = true

@@ -6,6 +6,7 @@ members = [
   "1588BS",
   "baike",
   "rainbow",
+  "uart-ttl",
   "max-98357a-amp",
   "micro-sd-spi",
   "http-ping",
@@ -68,6 +69,7 @@ members = [
   "zigbee-desktop",
   "p169h002-ctp-lcd-ecsui-template",
   "p169h002-ctp-lcd-fps",
+  "p169h002-ctp-lcd-imu",
 ]
 
 exclude = ["esp32c6-top50"]

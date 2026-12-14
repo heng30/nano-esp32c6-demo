@@ -6406,6 +6406,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "p169h002-ctp-lcd-imu"
+version = "0.1.0"
+dependencies = [
+ "critical-section",
+ "defmt 1.2.0",
+ "ecsui",
+ "embassy-executor",
+ "esp-alloc",
+ "esp-bootloader-esp-idf",
+ "esp-hal",
+ "esp-rtos",
+ "panic-rtt-target",
+ "rtt-target",
+]
+
+[[package]]
 name = "p256"
 version = "0.13.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -9808,6 +9824,22 @@ name = "typenum"
 version = "1.20.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b6f5e870be6c3b371b77fe0ee0bafb859fa4964b4404c27de1d380043c4dda20"
+
+[[package]]
+name = "uart-ttl"
+version = "0.1.0"
+dependencies = [
+ "defmt 1.2.0",
+ "embassy-executor",
+ "embassy-time",
+ "embedded-io-async 0.7.0",
+ "esp-bootloader-esp-idf",
+ "esp-hal",
+ "esp-rtos",
+ "heapless 0.9.4",
+ "panic-rtt-target",
+ "rtt-target",
+]
 
 [[package]]
 name = "ucd-trie"
