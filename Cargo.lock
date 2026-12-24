@@ -6378,6 +6378,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "p169h002-ctp-lcd-ecsui-clock"
+version = "0.1.0"
+dependencies = [
+ "critical-section",
+ "defmt 1.2.0",
+ "ecsui",
+ "ecsx",
+ "embassy-executor",
+ "esp-alloc",
+ "esp-bootloader-esp-idf",
+ "esp-hal",
+ "esp-rtos",
+ "panic-rtt-target",
+ "rtt-target",
+]
+
+[[package]]
 name = "p169h002-ctp-lcd-ecsui-template"
 version = "0.1.0"
 dependencies = [

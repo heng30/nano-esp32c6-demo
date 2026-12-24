@@ -45,6 +45,7 @@ nanoESP32-C6（MuseLab v1.0），模组为 `ESP32-C6-WROOM-1-N16`（芯片 rev v
 | `ili9341-lcd-secondary-screen/` | 同一块屏当桌面副屏：串口或 WiFi（板子作 TCP 服务端，两者可同时）收上位机推来的 320×240 帧，只重画变化的 16×16 块 | [链接](ili9341-lcd-secondary-screen/README.md) |
 | `ili9341-lcd-video-player/` | 无声视频播放器：AVI（MJPEG，320×240 原片内嵌）循环播到同一块屏，`zune-jpeg` 软解后就地压成 RGB565，复用 `ili9341-lcd` 的并口驱动，实测 8 fps | [链接](ili9341-lcd-video-player/README.md) |
 | `p169h002-ctp-lcd-ecsui-template/` | P169H002-CTP 1.69 寸 240×280 屏（ST7789V 4 线 SPI + CST816T 电容触摸）上跑 `ecsui`：界面搬自 `ecsui/examples/sim` 的光圈 demo 并按竖屏重排，帧缓冲 RGB565 按脏区逐行推给屏，触点走 I2C 转成指针事件；FPC-0.5-18P 转接板的接线见 crate 内 README | [链接](p169h002-ctp-lcd-ecsui-template/README.md) |
+| `p169h002-ctp-lcd-ecsui-clock/` | 同一块 240×280 屏上跑 `ecsui` 的三种风格时钟：科技（霓虹表盘 + 秒弧秒针）/ 山水（宣纸红日墨山 + 水纹飞鸟）/ 动漫（粉彩星星爱心卡片），上下左右滑动切换、循环，底部三点指示；时间从开机起点走时 | [链接](p169h002-ctp-lcd-ecsui-clock/README.md) |
 | `p169h002-ctp-lcd-imu/` | 同一块 240×280 ST7789 屏上跑 `ecsui`：MPU-6050（I2C0，SCL=GPIO2 / SDA=GPIO3）每 8 ms 采一次，上半屏是每帧重建 `Path` 的线框立方体 + 红绿蓝三根坐标轴（横滚/俯仰由加速度反算、偏航靠陀螺积分），下半屏四行读数；`no_std` 没有 `f32` 三角函数，泰勒展开 + minimax 多项式 + 牛顿迭代自己写 | [链接](p169h002-ctp-lcd-imu/README.md) |
 | `p169h002-ctp-lcd-fps/` | 同一块 240×280 ST7789 屏的刷屏上限测试：不跑 UI，逐档扫 20/40/60/80 MHz，各测「整块窗口一次设好」与「逐行设窗口」两种递交方式的 fps 与 kBps | [链接](p169h002-ctp-lcd-fps/README.md) |
 | `ssd1306-oled-spi-kkui/` | 0.96 寸 SSD1306 128×64 OLED（SPI，5 根 GPIO）上跑 `kk-ui-rs 0.5` 的模拟例子：画布就是屏的 GDDRAM，整帧一次递交，12 个页面含动图/图标/控件/运行时四个自绘页 | [链接](ssd1306-oled-spi-kkui/README.md) |

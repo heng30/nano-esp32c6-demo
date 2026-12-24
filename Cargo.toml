@@ -70,6 +70,7 @@ members = [
   "p169h002-ctp-lcd-ecsui-template",
   "p169h002-ctp-lcd-fps",
   "p169h002-ctp-lcd-imu",
+  "p169h002-ctp-lcd-ecsui-clock",
 ]
 
 exclude = ["esp32c6-top50"]
@@ -115,6 +116,7 @@ ili9341 = { version = "0.6", default-features = false, features = ["graphics"] }
 rand_core = { version = "0.6", default-features = false }
 
 ecsui = { path = "../ecsui", default-features = false }
+ecsx = { path = "../ecsui/lib/ecsx", default-features = false }
 
 # 嵌入式 UI 框架：no_std + alloc，FramebufSurface 自带 RGB565 帧缓冲，软件光栅化。
 # 1 bit 屏不需要抗锯齿，故不开 quad-aa（默认特性里那个会画出灰边）。
