@@ -1,0 +1,31 @@
+[package]
+name = "p169h002-ctp-lcd-ecsui-adblock"
+version.workspace = true
+edition.workspace = true
+description = "ESP32-C6 上的 DNS 广告拦截器（40-bit 哈希表存 flash）：WiFi 配网门户 + 网页/触摸屏仪表盘"
+
+[dependencies]
+esp-hal.workspace = true
+esp-rtos = { workspace = true, features = ["esp-radio"] }
+esp-radio = { workspace = true, features = ["wifi"] }
+esp-bootloader-esp-idf.workspace = true
+esp-storage.workspace = true
+esp-alloc.workspace = true
+embassy-executor.workspace = true
+embassy-time.workspace = true
+embassy-futures.workspace = true
+embassy-net.workspace = true
+embedded-io-async.workspace = true
+edge-dhcp.workspace = true
+edge-nal.workspace = true
+edge-nal-embassy.workspace = true
+embedded-tls.workspace = true
+rand_core.workspace = true
+critical-section.workspace = true
+static_cell.workspace = true
+heapless.workspace = true
+defmt.workspace = true
+rtt-target.workspace = true
+panic-rtt-target.workspace = true
+ecsui.workspace = true
+littlefs-rust.workspace = true

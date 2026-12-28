@@ -1,0 +1,8 @@
+# ESP32-C6 16MB flash 分区布局：双 OTA 槽（各 3 MB）+ LittleFS（6 MB，blocklist 与全部配置）。
+# Name,   Type, SubType, Offset,   Size
+nvs,      data, nvs,     0x9000,   0x5000,
+otadata,  data, ota,     0xe000,   0x2000,
+phy_init, data, phy,     0x10000,  0x1000,
+ota_0,    app,  ota_0,   0x20000,  0x300000,
+ota_1,    app,  ota_1,   0x320000, 0x300000,
+littlefs, data, spiffs,  0x620000, 0x600000,

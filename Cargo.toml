@@ -71,6 +71,7 @@ members = [
   "p169h002-ctp-lcd-fps",
   "p169h002-ctp-lcd-imu",
   "p169h002-ctp-lcd-ecsui-clock",
+  "p169h002-ctp-lcd-ecsui-adblock",
 ]
 
 exclude = ["esp32c6-top50"]
@@ -180,6 +181,7 @@ embassy-net = { version = "0.9", default-features = false, features = [
   "dhcpv4",
   "proto-ipv4",
   "medium-ethernet",
+  "multicast",
   "defmt",
 ] }
 
@@ -260,6 +262,9 @@ lvgl-rust = { version = "0.3", default-features = false, features = [
 ] }
 
 
+littlefs-rust = { version = "0.1", default-features = false, features = ["alloc"] }
+
+# 宿主机构建/测试工具依赖
 clap = { version = "4.6", features = ["derive"] }
 ctrlc = { version = "3.5", default-features = false }
 memmap2 = { version = "0.9", default-features = false }

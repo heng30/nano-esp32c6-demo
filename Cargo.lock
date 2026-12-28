@@ -2068,7 +2068,7 @@ dependencies = [
  "ecsx",
  "hashbrown 0.17.1",
  "rustc-hash 2.1.3",
- "textflow-rs",
+ "textflow-rs 0.5.0",
 ]
 
 [[package]]
@@ -5235,6 +5235,22 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4744e383959f0db86ede514b809b1c53251889093803c05267acc7d4e7030d70"
 
 [[package]]
+name = "littlefs-rust"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2e7a9f7e3dda2cd9155bc34778ed42d33e7f8e7c2ff84ec71c200fda76f00394"
+dependencies = [
+ "bitflags 2.13.2",
+ "littlefs-rust-core",
+]
+
+[[package]]
+name = "littlefs-rust-core"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c2d6b76e6d4cd1878ee2433fbe8c8933d4da0733496be7b4a838f14fc31cf14a"
+
+[[package]]
 name = "lock_api"
 version = "0.4.14"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5609,7 +5625,7 @@ dependencies = [
  "mirui-macros",
  "mirx",
  "rustc-hash 2.1.3",
- "textflow-rs",
+ "textflow-rs 0.3.4",
 ]
 
 [[package]]
@@ -6375,6 +6391,36 @@ checksum = "9aa2b01e1d916879f73a53d01d1d6cee68adbb31d6d9177a8cfce093cced1d50"
 dependencies = [
  "futures-core",
  "pin-project-lite",
+]
+
+[[package]]
+name = "p169h002-ctp-lcd-ecsui-adblock"
+version = "0.1.0"
+dependencies = [
+ "critical-section",
+ "defmt 1.2.0",
+ "ecsui",
+ "edge-dhcp",
+ "edge-nal",
+ "edge-nal-embassy",
+ "embassy-executor",
+ "embassy-futures",
+ "embassy-net",
+ "embassy-time",
+ "embedded-io-async 0.7.0",
+ "embedded-tls",
+ "esp-alloc",
+ "esp-bootloader-esp-idf",
+ "esp-hal",
+ "esp-radio",
+ "esp-rtos",
+ "esp-storage",
+ "heapless 0.9.4",
+ "littlefs-rust",
+ "panic-rtt-target",
+ "rand_core 0.6.4",
+ "rtt-target",
+ "static_cell",
 ]
 
 [[package]]
@@ -9359,6 +9405,12 @@ name = "textflow-rs"
 version = "0.3.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4429387c08d30b12d7cab34b28aef1ef8def8b4a267091291e5fae3959b18ae3"
+
+[[package]]
+name = "textflow-rs"
+version = "0.5.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "dc9b03725bdc7e846b22e654a29a0033893b0ccb73bd09e54ae7049efbeef000"
 
 [[package]]
 name = "thiserror"

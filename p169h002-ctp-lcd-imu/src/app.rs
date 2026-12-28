@@ -1,7 +1,7 @@
-//! MPU-6050 姿态页：上半屏是跟着板子转的线框立方体 + 红绿蓝三根坐标轴，下半屏是四行读数。
+//! MPU-6050 飞行姿态页：上半屏是跟着板子转的线框飞机 + 红绿蓝三根机体轴，下半屏是四行读数。
 //!
 //! 俯仰 / 横滚由加速度反算（不漂），偏航只能靠 Z 轴陀螺积分（会缓慢漂移）。
-//! 立方体与三根轴都是每帧重建的 `Path`：屏幕没有抗锯齿描边，
+//! 飞机与三根轴都是每帧重建的 `Path`：屏幕没有抗锯齿描边，
 //! 每条棱 / 每根轴用一片细长四边形代替，轴尖再加一个小菱形当箭头。
 
 use alloc::{format, rc::Rc, string::String, vec::Vec};
@@ -28,10 +28,10 @@ pub const HEIGHT: u16 = 280;
 // ------------------------------------------------------------------ 配色
 
 const BG: Color = Color::rgb(14, 17, 22);
-/// 立方体线框的颜色，压暗让三根轴跳出来。
-const CUBE_EDGE: Color = Color::rgb(74, 86, 104);
-/// 标题与图例的青色。
-const CUBE: Color = Color::rgb(96, 208, 224);
+/// 飞机线框的颜色，压暗让三根轴跳出来。
+const PLANE_EDGE: Color = Color::rgb(96, 112, 136);
+/// 标题的青色。
+const ACCENT: Color = Color::rgb(96, 208, 224);
 /// 三根坐标轴的颜色，顺序按 X / Y / Z。
 const AXIS_COLORS: [Color; 3] = [
     Color::rgb(240, 88, 72),
@@ -42,56 +42,72 @@ const AXIS_COLORS: [Color; 3] = [
 const AXIS_LABELS: [&str; 3] = ["X", "Y", "Z"];
 const TEXT: Color = Color::rgb(232, 235, 242);
 
-// ------------------------------------------------------------------ 立方体几何
+// ------------------------------------------------------------------ 飞机几何
 
-/// 立方体视图边长，路径坐标就在这个正方形里。
+/// 飞机视图边长，路径坐标就在这个正方形里。
 const CUBE_VIEW: u16 = 176;
 /// 视图相对画布的左上角。
 const CUBE_LEFT: i32 = 32;
 const CUBE_TOP: i32 = 14;
-/// 半棱长（像素），透视只在 ±18% 内缩放，四角仍落在视图内。
-const CUBE_HALF: f32 = 44.0;
+/// 模型半翼展（像素），透视只在 ±18% 内缩放，翼尖仍落在视图内。
+const PLANE_HALF: f32 = 56.0;
 /// 棱的粗细（像素）。
 const EDGE_W: f32 = 2.0;
 /// 坐标轴的粗细（像素），比棱粗一档才压得住线框。
 const AXIS_W: f32 = 3.4;
-/// 坐标轴长度（像素），穿出立方体才看得清。
-const AXIS_LEN: f32 = 74.0;
+/// 坐标轴长度（像素），从原点伸到机身内，不穿出机体。
+const AXIS_LEN: f32 = 28.0;
 /// 轴尖菱形的半径（像素）。
-const AXIS_TIP: f32 = 5.0;
+const AXIS_TIP: f32 = 4.0;
 /// 视图中心，也是三根轴的原点。
 const CUBE_CENTER: f32 = CUBE_VIEW as f32 / 2.0;
-/// 固定基视角：绕屏幕 Y 轴先转这个角，让机体 X / Z 轴在屏幕上都有长度。
-const BASE_YAW_DEG: f32 = -30.0;
-/// 固定基视角：再绕屏幕 X 轴转这个角，正视会让 Z 轴缩成一个点。
-const BASE_PITCH_DEG: f32 = -25.0;
+/// 固定相机俯视角：绕屏幕 X 轴转这个角，让左右机翼在屏幕上分开看得见；
+/// 机头沿屏幕 x 轴，这个旋转不改变机头高度。
+const CAMERA_TILT_DEG: f32 = 20.0;
 
-/// 8 个顶点，坐标是 ±1 的组合。
-const CUBE_VERTS: [[f32; 3]; 8] = [
-    [-1.0, -1.0, -1.0],
-    [1.0, -1.0, -1.0],
-    [-1.0, 1.0, -1.0],
-    [1.0, 1.0, -1.0],
-    [-1.0, -1.0, 1.0],
-    [1.0, -1.0, 1.0],
-    [-1.0, 1.0, 1.0],
-    [1.0, 1.0, 1.0],
+/// 线框飞机顶点，机头沿 +X（对应红色 X 轴）、Y 朝一侧机翼、Z 向上，归一化到 ±1。
+const PLANE_VERTS: [[f32; 3]; 17] = [
+    [1.0, 0.0, 0.0],     // 0 机头
+    [0.35, 0.0, 0.12],   // 1 机身前上
+    [0.35, 0.0, -0.12],  // 2 机身前下
+    [-0.85, 0.0, 0.10],  // 3 机身后上
+    [-0.85, 0.0, -0.10], // 4 机身后下
+    [-1.0, 0.0, 0.0],    // 5 尾尖
+    [0.30, 0.10, 0.0],   // 6 左翼根前
+    [0.30, -0.10, 0.0],  // 7 右翼根前
+    [0.05, 1.0, 0.0],    // 8 左翼尖前
+    [0.05, -1.0, 0.0],   // 9 右翼尖前
+    [-0.08, 1.0, 0.0],   // 10 左翼尖后
+    [-0.08, -1.0, 0.0],  // 11 右翼尖后
+    [0.12, 0.10, 0.0],   // 12 左翼根后
+    [0.12, -0.10, 0.0],  // 13 右翼根后
+    [-0.85, 0.32, 0.0],  // 14 左平尾尖
+    [-0.85, -0.32, 0.0], // 15 右平尾尖
+    [-0.95, 0.0, 0.34],  // 16 垂尾尖
 ];
 
-/// 12 条棱，索引对应 [`CUBE_VERTS`]。
-const CUBE_EDGES: [(usize, usize); 12] = [
+/// 20 条棱，索引对应 [`PLANE_VERTS`]：机身、左右机翼、左右平尾、垂尾。
+const PLANE_EDGES: [(usize, usize); 20] = [
     (0, 1),
+    (0, 2),
     (1, 3),
-    (3, 2),
-    (2, 0),
+    (2, 4),
+    (3, 5),
     (4, 5),
-    (5, 7),
-    (7, 6),
-    (6, 4),
-    (0, 4),
-    (1, 5),
-    (2, 6),
-    (3, 7),
+    (6, 8),
+    (8, 10),
+    (10, 12),
+    (12, 6),
+    (7, 9),
+    (9, 11),
+    (11, 13),
+    (13, 7),
+    (3, 14),
+    (14, 5),
+    (3, 15),
+    (15, 5),
+    (3, 16),
+    (16, 5),
 ];
 
 /// `[0, π/2]` 上的 sin 五阶泰勒展开，误差 < 5e-3。
@@ -160,30 +176,30 @@ fn atan2_deg(y: f32, x: f32) -> f32 {
     angle
 }
 
-/// 先套一层固定基视角，再按横滚、俯仰、偏航（机体 X / Y / Z）依次旋转到屏幕坐标系：
-/// x 向右、y 向上、z 朝观察者。顺序必须与 `sample_sensor` 反算角度用的 ZYX 一致，
-/// 反了就只在单轴倾斜时看起来对、双轴一起歪时绕错轴。
+/// 先按横滚、俯仰、偏航（机体 X / Y / Z）依次旋转姿态，再套固定相机视角投影到屏幕坐标系：
+/// x 向右、y 向上、z 朝观察者。姿态必须绕机体轴施加，相机放到最后，
+/// 否则视角会随姿态变化。机头沿机体 X 轴，相机把 X 投到屏幕 x（水平朝右），
+/// `CAMERA_TILT_DEG` 再绕屏幕 X 轴转一点，让 Y 向的两翼在屏幕上上下分开。
 fn rotate(vertex: [f32; 3], roll: f32, pitch: f32, yaw: f32) -> [f32; 3] {
-    let (base_sin, base_cos) = sin_cos_deg(BASE_YAW_DEG);
-    let (tilt_sin, tilt_cos) = sin_cos_deg(BASE_PITCH_DEG);
     let (sin_roll, cos_roll) = sin_cos_deg(roll);
     let (sin_pitch, cos_pitch) = sin_cos_deg(pitch);
     let (sin_yaw, cos_yaw) = sin_cos_deg(yaw);
+    let (tilt_sin, tilt_cos) = sin_cos_deg(CAMERA_TILT_DEG);
 
-    let (x0, z0) = (
-        vertex[0] * base_cos + vertex[2] * base_sin,
-        vertex[2] * base_cos - vertex[0] * base_sin,
+    let (y2, z2) = (
+        vertex[1] * cos_roll - vertex[2] * sin_roll,
+        vertex[1] * sin_roll + vertex[2] * cos_roll,
     );
-    let (y1, z1) = (
-        vertex[1] * tilt_cos - z0 * tilt_sin,
-        vertex[1] * tilt_sin + z0 * tilt_cos,
-    );
-    let (y2, z2) = (y1 * cos_roll - z1 * sin_roll, y1 * sin_roll + z1 * cos_roll);
     let (x3, z3) = (
-        x0 * cos_pitch + z2 * sin_pitch,
-        z2 * cos_pitch - x0 * sin_pitch,
+        vertex[0] * cos_pitch + z2 * sin_pitch,
+        z2 * cos_pitch - vertex[0] * sin_pitch,
     );
-    [x3 * cos_yaw - y2 * sin_yaw, x3 * sin_yaw + y2 * cos_yaw, z3]
+    let (xp, yp) = (
+        x3 * cos_yaw - y2 * sin_yaw,
+        x3 * sin_yaw + y2 * cos_yaw,
+    );
+
+    [xp, z3 * tilt_cos + yp * tilt_sin, z3 * tilt_sin - yp * tilt_cos]
 }
 
 /// 弱透视投影：`length` 是该方向在 z≈0 时的像素长度，远小近大。屏幕 y 向下。
@@ -241,12 +257,12 @@ fn angles(read: Readout) -> (f32, f32, f32) {
     )
 }
 
-/// 一帧的立方体线框。
-fn cube_path(read: Readout) -> Path {
+/// 一帧的飞机线框。
+fn plane_path(read: Readout) -> Path {
     let (roll, pitch, yaw) = angles(read);
-    let corners = CUBE_VERTS.map(|vertex| project(rotate(vertex, roll, pitch, yaw), CUBE_HALF));
-    let mut cmds = Vec::with_capacity(CUBE_EDGES.len() * 5);
-    for (start, end) in CUBE_EDGES {
+    let corners = PLANE_VERTS.map(|vertex| project(rotate(vertex, roll, pitch, yaw), PLANE_HALF));
+    let mut cmds = Vec::with_capacity(PLANE_EDGES.len() * 5);
+    for (start, end) in PLANE_EDGES {
         segment_into(&mut cmds, corners[start], corners[end], EDGE_W);
     }
     Path::from_owned(cmds)
@@ -431,12 +447,12 @@ pub fn build(app: &mut App<BoardSurface>) -> Entity {
 
     app.compose(root, move |cx| {
         cx.mount(
-            text("MPU-6050")
+            text("MPU-6050 FLIGHT")
                 .position(Position::Absolute)
                 .left(14)
                 .top(6)
                 .font_size(8)
-                .text_color(CUBE),
+                .text_color(ACCENT),
         );
         // 右上角图例：颜色与三根轴一一对应。
         for (axis, color) in AXIS_COLORS.into_iter().enumerate() {
@@ -450,8 +466,8 @@ pub fn build(app: &mut App<BoardSurface>) -> Entity {
             );
         }
 
-        // 立方体：一条矢量路径，绑定到姿态信号，角度一变就重算整条路径。
-        let cube = cx.mount(
+        // 飞机：一条矢量路径，绑定到姿态信号，角度一变就重算整条路径。
+        let plane = cx.mount(
             image(ImageSource::default())
                 .position(Position::Absolute)
                 .left(CUBE_LEFT)
@@ -460,17 +476,17 @@ pub fn build(app: &mut App<BoardSurface>) -> Entity {
                 .height(CUBE_VIEW),
         );
         cx.attach(
-            cube,
+            plane,
             Image::new(ImageSource::default())
                 .with_viewbox(CUBE_VIEW)
-                .with_color(CUBE_EDGE),
+                .with_color(PLANE_EDGE),
         );
-        let cube_read = read.clone();
-        cx.bind_property::<prop::ImageSource>(cube, move || {
-            ImageSource::Vector(cube_path(cube_read.get()))
+        let plane_read = read.clone();
+        cx.bind_property::<prop::ImageSource>(plane, move || {
+            ImageSource::Vector(plane_path(plane_read.get()))
         });
 
-        // 三根坐标轴叠在立方体上，各一个图层因为一个 Image 只有一个颜色。
+        // 三根机体轴叠在飞机上，各一个图层因为一个 Image 只有一个颜色。
         for (axis, color) in AXIS_COLORS.into_iter().enumerate() {
             let node = cx.mount(
                 image(ImageSource::default())
