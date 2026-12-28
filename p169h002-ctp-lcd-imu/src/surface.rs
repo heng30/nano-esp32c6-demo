@@ -19,6 +19,8 @@ type FlushFn = Box<dyn FnMut(&[u8], PhysicalRect)>;
 /// 屏后端。
 pub struct BoardSurface {
     framebuffer: FramebufSurface<FlushFn>,
+    /// 还没被 `App` 取走的输入事件。
+    pending: Option<InputEvent>,
 }
 
 impl BoardSurface {
@@ -32,7 +34,13 @@ impl BoardSurface {
                 ColorFormat::RGB565Swapped,
                 Box::new(flush),
             ),
+            pending: None,
         }
+    }
+
+    /// 推一条输入事件，下一帧由 `App` 取走。
+    pub fn push(&mut self, event: InputEvent) {
+        self.pending = Some(event);
     }
 }
 
@@ -52,8 +60,7 @@ impl Surface for BoardSurface {
     }
 
     fn poll_event(&mut self) -> Option<InputEvent> {
-        // 这块屏的触摸没接线，输入事件永远为空。
-        None
+        self.pending.take()
     }
 }
 

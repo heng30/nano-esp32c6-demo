@@ -1,7 +1,8 @@
-//! P169H002-CTP（1.69 寸 240×280 ST7789）上跑 ecsui：MPU-6050 六轴飞行姿态线框飞机。
+//! P169H002-CTP（1.69 寸 240×280 ST7789 + CST816T 电容触摸）上跑 ecsui：
+//! MPU-6050 六轴飞行姿态喷气客机，滑动屏幕改变镜头视角。
 //!
-//! 界面只有一页，`src/app.rs` 里的一条采样系统每帧读一次传感器，其余全是绑定。
-//! MPU-6050 独占 I2C1（这块板没接触摸，I2C0 空着）。
+//! `src/app.rs` 里的一条采样系统每帧读一次传感器，其余全是绑定；MPU-6050 走硬件
+//! I2C0（GPIO2/3），触摸用 GPIO20/21 软件 bit-bang I2C（C6 只有一个 I2C0）。
 
 #![no_std]
 #![no_main]
@@ -12,6 +13,7 @@ mod app;
 mod display;
 mod mpu6050;
 mod surface;
+mod touch;
 
 use defmt::{info, warn};
 use embassy_executor::Spawner;
@@ -27,8 +29,8 @@ use panic_rtt_target as _;
 
 esp_bootloader_esp_idf::esp_app_desc!();
 
-/// 堆大小：帧缓冲 240×280×2 ≈ 131 KB，其余留给 ecsui 的缓存与控件树。
-const HEAP_SIZE: usize = 320 * 1024;
+/// 堆大小：帧缓冲 240×280×2 ≈ 131 KB + 16 个矢量图层与背景路径的渲染缓存/控件树。
+const HEAP_SIZE: usize = 384 * 1024;
 /// 屏的 SPI 时钟（MHz）。40 MHz 是 GPIO 矩阵下的实测上限。
 const SPI_FREQ_MHZ: u32 = 40;
 /// 传感器的 I2C 速率（kHz）。MPU-6050 支持到 400。
@@ -82,9 +84,23 @@ async fn main(_spawner: Spawner) {
     });
     let _backlight = Output::new(peripherals.GPIO19, BACKLIGHT_ON, OutputConfig::default());
 
-    // MPU-6050：SCL=GPIO2、SDA=GPIO3。屏占了 6/7/10/11/18/19，触摸组 20/21/22 也不用，
-    // 剩下能用的只有 0~5 这几个 ADC1 脚，2/3 既不是 strapping 也没有第二功能在忙。
-    // ADO 接 GND 所以地址是 0x68。
+    // 触摸：TRST=GPIO22 复位，TSCL/TDSA=GPIO20/21 走软件 I2C（硬件 I2C0 已给传感器）。
+    let mut trst = Output::new(peripherals.GPIO22, Level::Low, OutputConfig::default());
+    trst.set_low();
+    delay.delay_millis(20u32);
+    trst.set_high();
+    delay.delay_millis(100u32);
+    let mut touch = touch::Cst816::new(peripherals.GPIO20, peripherals.GPIO21);
+    match touch.probe() {
+        Some(true) => info!("touch: cst816t"),
+        Some(false) => info!("touch: i2c present, unknown chip"),
+        None => warn!("touch: nothing on 0x15, check TSDA/TSCL/TRST"),
+    }
+    if !touch.init() {
+        warn!("touch: config write failed, taps may be dropped after 2s idle");
+    }
+
+    // MPU-6050：SCL=GPIO2、SDA=GPIO3，ADO 接 GND 所以地址是 0x68。
     let i2c = I2c::new(
         peripherals.I2C0,
         I2cConfig::default().with_frequency(Rate::from_khz(I2C_FREQ_KHZ)),
@@ -105,6 +121,9 @@ async fn main(_spawner: Spawner) {
     app::build(&mut app);
 
     loop {
+        if let Some(event) = touch.poll() {
+            app.backend.push(event);
+        }
         if app.step() {
             break;
         }

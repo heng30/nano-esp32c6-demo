@@ -2,7 +2,7 @@
 name = "p169h002-ctp-lcd-imu"
 version.workspace = true
 edition.workspace = true
-description = "P169H002-CTP 1.69 寸 240×280 ST7789 屏上跑 ecsui，画 MPU-6050/6500 六轴姿态立方体"
+description = "P169H002-CTP 1.69 寸 240×280 ST7789 屏上跑 ecsui，画 MPU-6050/6500 六轴飞行姿态彩色喷气客机，并支持触摸滑动镜头"
 
 [dependencies]
 esp-hal.workspace = true
