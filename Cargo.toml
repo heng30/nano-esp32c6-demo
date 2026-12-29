@@ -121,9 +121,9 @@ ili9341 = { version = "0.6", default-features = false, features = ["graphics"] }
 # embedded-tls 的随机源要求 rand_core 0.6 的 CryptoRngCore。
 rand_core = { version = "0.6", default-features = false }
 
-ecsui = { path = "../ecsui", default-features = false }
-ecsx = { package = "ecsui-mirx", path = "../ecsui/lib/ecsx", default-features = false }
 ltvox = { path = "lib/ltvox", default-features = false }
+ecsui = { version = "0.1", default-features = false }
+ecsx = { package = "ecsui-mirx", version = "0.1", default-features = false }
 
 # 嵌入式 UI 框架：no_std + alloc，FramebufSurface 自带 RGB565 帧缓冲，软件光栅化。
 # 1 bit 屏不需要抗锯齿，故不开 quad-aa（默认特性里那个会画出灰边）。
@@ -145,7 +145,7 @@ x-nes = { path = "lib/x-nes", default-features = false }
 
 # 纯 core 的 Zigbee 协议栈（sans-io：协议层不知道 radio 在哪）。
 # 板端与宿主机上位机共用同一套 NWK/APS/ZCL，宿主机额外开 std。
-panweave = { version = "0.5", default-features = false, features = [
+panweave = { version = "0.6", default-features = false, features = [
   "crypto-software",
 ] }
 
@@ -171,7 +171,7 @@ panic-rtt-target = { version = "0.2", default-features = false, features = [
 ] }
 
 embassy-futures = { version = "0.1", default-features = false }
-embassy-sync = { version = "0.8", default-features = false, features = [
+embassy-sync = { version = "0.9", default-features = false, features = [
   "defmt",
 ] }
 embassy-time = { version = "0.5", default-features = false, features = [
@@ -203,7 +203,7 @@ esp-rtos = { version = "0.4", default-features = false, features = [
   "embassy",
   "defmt",
 ] }
-esp-alloc = { version = "0.11", default-features = false, features = [
+esp-alloc = { version = "0.12", default-features = false, features = [
   "esp32c6",
   "compat",
   "global-allocator",
@@ -261,14 +261,16 @@ der = { version = "0.8.3", default-features = false, features = [
 
 # LVGL 9.6 的 C 源码由 lvgl-rust-sys 构建期编译，需要交叉 C 工具链（见 ili9341-lcd-lvgl/.cargo/config.toml）。
 # 配置走本仓自己的 lv_conf.h（`DEP_LV_CONFIG_PATH`），不用它的 vendored config。
-lvgl-rust = { version = "0.3", default-features = false, features = [
+lvgl-rust = { version = "0.5", default-features = false, features = [
   "defmt",
   "color_depth_16",
   "use-string-functions",
 ] }
 
 
-littlefs-rust = { version = "0.1", default-features = false, features = ["alloc"] }
+littlefs-rust = { version = "0.1", default-features = false, features = [
+  "alloc",
+] }
 
 # 宿主机构建/测试工具依赖
 clap = { version = "4.6", features = ["derive"] }

@@ -7,12 +7,11 @@ use core::sync::atomic::{AtomicBool, Ordering};
 use defmt::{info, warn};
 use embassy_executor::Spawner;
 use embassy_futures::select::{select, Either};
-use embassy_sync::{
-    blocking_mutex::raw::{CriticalSectionRawMutex, NoopRawMutex},
-    signal::Signal,
-};
+use embassy_sync::{blocking_mutex::raw::CriticalSectionRawMutex, signal::Signal};
 use embassy_time::{Duration, Timer};
 use static_cell::StaticCell;
+use trouble_host::__export::embassy_sync::blocking_mutex::raw::NoopRawMutex;
+use trouble_host::__export::embassy_sync::blocking_mutex::raw::NoopRawMutex;
 use trouble_host::prelude::*;
 
 /// 打字请求：菜单短按置位

@@ -595,7 +595,7 @@ dependencies = [
  "embassy-time",
  "embedded-io-async 0.7.0",
  "embedded-tls",
- "esp-alloc",
+ "esp-alloc 0.12.0",
  "esp-bootloader-esp-idf",
  "esp-hal",
  "esp-radio",
@@ -721,9 +721,9 @@ version = "0.1.0"
 dependencies = [
  "defmt 1.2.0",
  "embassy-executor",
- "embassy-sync 0.8.0",
+ "embassy-sync 0.9.0",
  "embassy-time",
- "esp-alloc",
+ "esp-alloc 0.12.0",
  "esp-bootloader-esp-idf",
  "esp-hal",
  "esp-hal-smartled",
@@ -743,9 +743,9 @@ dependencies = [
  "critical-section",
  "defmt 1.2.0",
  "embassy-executor",
- "embassy-sync 0.8.0",
+ "embassy-sync 0.9.0",
  "embassy-time",
- "esp-alloc",
+ "esp-alloc 0.12.0",
  "esp-bootloader-esp-idf",
  "esp-hal",
  "esp-radio",
@@ -2051,6 +2051,8 @@ dependencies = [
 [[package]]
 name = "ecsui"
 version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f97b7e3e654de9ac6dc1d852501532dab0e0ccd41071cc27be9d07a67240f48c"
 dependencies = [
  "critical-section",
  "ecsui-macros",
@@ -2064,6 +2066,8 @@ dependencies = [
 [[package]]
 name = "ecsui-il"
 version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "89f41e5e65dd77b7e272b30a32ac29852549231ec599fdbd9d5e764afb983268"
 dependencies = [
  "ecsui-schema",
  "proc-macro2",
@@ -2074,6 +2078,8 @@ dependencies = [
 [[package]]
 name = "ecsui-macros"
 version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "341710db1e987392647ce7e133424a6f9d350393c7592434d99f5e88e8cf1372"
 dependencies = [
  "ecsui-il",
  "ecsui-schema",
@@ -2085,6 +2091,8 @@ dependencies = [
 [[package]]
 name = "ecsui-mirx"
 version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "bd11b1262e3386df6e5fe35b94fa1daa737ec5fb2b0d8bd6752f2e252a3008b2"
 dependencies = [
  "ttf-parser",
 ]
@@ -2092,6 +2100,8 @@ dependencies = [
 [[package]]
 name = "ecsui-schema"
 version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e004341f02ea0c05dca971e6b4c719d8ea316ab46eca66dcd3f02ab707e4b32b"
 
 [[package]]
 name = "edge-dhcp"
@@ -2296,6 +2306,21 @@ dependencies = [
  "futures-core",
  "futures-sink",
  "heapless 0.9.4",
+]
+
+[[package]]
+name = "embassy-sync"
+version = "0.9.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "23c06913a13bb2873162c05f7177f2f59c4835808a829c7c7315588463ae1c53"
+dependencies = [
+ "critical-section",
+ "defmt 1.2.0",
+ "embedded-io-async 0.7.0",
+ "futures-core",
+ "futures-sink",
+ "heapless 0.9.4",
+ "mutex-traits",
 ]
 
 [[package]]
@@ -2648,9 +2673,25 @@ dependencies = [
  "allocator-api2 0.3.1",
  "document-features",
  "enumset",
- "esp-config",
- "esp-metadata-generated",
- "esp-sync",
+ "esp-config 0.8.0",
+ "esp-metadata-generated 0.5.3",
+ "esp-sync 0.3.0",
+ "linked_list_allocator",
+ "rlsf",
+]
+
+[[package]]
+name = "esp-alloc"
+version = "0.12.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "838c35aa9bfd71ca0b53366f4fe401803df618120d788bbc59ced5c80cf48c08"
+dependencies = [
+ "allocator-api2 0.3.1",
+ "document-features",
+ "enumset",
+ "esp-config 0.9.0",
+ "esp-metadata-generated 0.7.0",
+ "esp-sync 0.4.0",
  "linked_list_allocator",
  "rlsf",
 ]
@@ -2663,9 +2704,9 @@ checksum = "ba0e487f6843419bb085d871f6e860da1bb8c267ce1c5db1051b83882e943054"
 dependencies = [
  "defmt 1.2.0",
  "document-features",
- "esp-config",
+ "esp-config 0.8.0",
  "esp-hal-procmacros",
- "esp-metadata-generated",
+ "esp-metadata-generated 0.5.3",
  "esp-rom-sys",
  "esp-storage",
  "jiff 0.2.46",
@@ -2680,7 +2721,20 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "fcd577a122ec917691f6820a3df54388ecebc750f071b060f5e83707bc415512"
 dependencies = [
  "document-features",
- "esp-metadata-generated",
+ "esp-metadata-generated 0.5.3",
+ "serde",
+ "serde_yaml",
+ "somni-expr",
+]
+
+[[package]]
+name = "esp-config"
+version = "0.9.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "148808e2a80179f9e5b27415e550305bbeb587ece926fa3c30222c8cae94625c"
+dependencies = [
+ "document-features",
+ "esp-metadata-generated 0.7.0",
  "serde",
  "serde_yaml",
  "somni-expr",
@@ -2711,12 +2765,12 @@ dependencies = [
  "embedded-io-async 0.6.1",
  "embedded-io-async 0.7.0",
  "enumset",
- "esp-config",
+ "esp-config 0.8.0",
  "esp-hal-procmacros",
- "esp-metadata-generated",
+ "esp-metadata-generated 0.5.3",
  "esp-riscv-rt",
  "esp-rom-sys",
- "esp-sync",
+ "esp-sync 0.3.0",
  "esp32",
  "esp32c2",
  "esp32c3",
@@ -2790,6 +2844,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "911aadae41ec99104efa865bd0b6e486b4b735999f9b571963748a46d16495ab"
 
 [[package]]
+name = "esp-metadata-generated"
+version = "0.7.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a2f9af13bb77c04aff7e7baea05f315a4175187b39c4f501531bad0f9b251c70"
+dependencies = [
+ "somni-template",
+]
+
+[[package]]
 name = "esp-phy"
 version = "0.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2798,10 +2861,10 @@ dependencies = [
  "defmt 1.2.0",
  "document-features",
  "embassy-sync 0.8.0",
- "esp-config",
+ "esp-config 0.8.0",
  "esp-hal",
- "esp-metadata-generated",
- "esp-sync",
+ "esp-metadata-generated 0.5.3",
+ "esp-sync 0.3.0",
  "esp-wifi-sys-esp32c6",
  "esp32c6 0.25.0",
 ]
@@ -2826,15 +2889,15 @@ dependencies = [
  "embedded-io-async 0.6.1",
  "embedded-io-async 0.7.0",
  "enumset",
- "esp-alloc",
- "esp-config",
+ "esp-alloc 0.11.0",
+ "esp-config 0.8.0",
  "esp-hal",
  "esp-hal-procmacros",
- "esp-metadata-generated",
+ "esp-metadata-generated 0.5.3",
  "esp-phy",
  "esp-radio-rtos-driver",
  "esp-rom-sys",
- "esp-sync",
+ "esp-sync 0.3.0",
  "esp-wifi-sys-esp32",
  "esp-wifi-sys-esp32c2",
  "esp-wifi-sys-esp32c3",
@@ -2860,7 +2923,7 @@ version = "0.4.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "27d3ad9d7ed96260566acd1a69a908ff805cfaa73a936ae445c1252e1ec983be"
 dependencies = [
- "esp-sync",
+ "esp-sync 0.3.0",
  "portable-atomic",
 ]
 
@@ -2883,7 +2946,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e933ff78374b763b65998b64ad671b4890ed4ba13a80deff9f53afe95ede289d"
 dependencies = [
  "document-features",
- "esp-metadata-generated",
+ "esp-metadata-generated 0.5.3",
  "esp32c6 0.24.0",
 ]
 
@@ -2900,14 +2963,14 @@ dependencies = [
  "embassy-sync 0.8.0",
  "embassy-time-driver",
  "embassy-time-queue-utils",
- "esp-alloc",
- "esp-config",
+ "esp-alloc 0.11.0",
+ "esp-config 0.8.0",
  "esp-hal",
  "esp-hal-procmacros",
- "esp-metadata-generated",
+ "esp-metadata-generated 0.5.3",
  "esp-radio-rtos-driver",
  "esp-rom-sys",
- "esp-sync",
+ "esp-sync 0.3.0",
  "portable-atomic",
  "riscv",
  "xtensa-lx",
@@ -2923,9 +2986,9 @@ dependencies = [
  "embedded-storage",
  "esp-hal",
  "esp-hal-procmacros",
- "esp-metadata-generated",
+ "esp-metadata-generated 0.5.3",
  "esp-rom-sys",
- "esp-sync",
+ "esp-sync 0.3.0",
  "esp32c6 0.24.0",
 ]
 
@@ -2940,9 +3003,22 @@ dependencies = [
  "embassy-sync 0.6.2",
  "embassy-sync 0.7.2",
  "embassy-sync 0.8.0",
- "esp-metadata-generated",
+ "esp-metadata-generated 0.5.3",
  "riscv",
  "xtensa-lx",
+]
+
+[[package]]
+name = "esp-sync"
+version = "0.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f0ad3b5b0bddac18f240d78f25fcbafd0b44c4d1f6130a734e281fc69439663d"
+dependencies = [
+ "document-features",
+ "embassy-sync 0.8.0",
+ "esp-metadata-generated 0.7.0",
+ "mutex-traits",
+ "riscv",
 ]
 
 [[package]]
@@ -3950,7 +4026,7 @@ dependencies = [
  "embassy-net",
  "embassy-time",
  "embedded-io-async 0.7.0",
- "esp-alloc",
+ "esp-alloc 0.12.0",
  "esp-bootloader-esp-idf",
  "esp-hal",
  "esp-hal-smartled",
@@ -4696,12 +4772,12 @@ dependencies = [
  "embassy-executor",
  "embassy-futures",
  "embassy-net",
- "embassy-sync 0.8.0",
+ "embassy-sync 0.9.0",
  "embassy-time",
  "embedded-graphics",
  "embedded-hal 1.0.0",
  "embedded-io-async 0.7.0",
- "esp-alloc",
+ "esp-alloc 0.12.0",
  "esp-bootloader-esp-idf",
  "esp-hal",
  "esp-radio",
@@ -4722,7 +4798,7 @@ dependencies = [
  "embassy-executor",
  "embassy-time",
  "embedded-hal 1.0.0",
- "esp-alloc",
+ "esp-alloc 0.12.0",
  "esp-bootloader-esp-idf",
  "esp-hal",
  "esp-rtos",
@@ -4744,7 +4820,7 @@ dependencies = [
  "embassy-executor",
  "embassy-time",
  "embedded-hal 1.0.0",
- "esp-alloc",
+ "esp-alloc 0.12.0",
  "esp-bootloader-esp-idf",
  "esp-hal",
  "esp-rtos",
@@ -5284,9 +5360,9 @@ version = "0.1.0"
 
 [[package]]
 name = "lvgl-rust"
-version = "0.3.1+lvgl.9.6.0"
+version = "0.5.1+lvgl.9.6.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ad2ac7ea74569e528e0d43b3e93598d7cb476be2f2706b946622dc8687f90da2"
+checksum = "388201f93a394c962582161fd80b7c59d289fa3eeb95d5a1b67a1d149b5a52c3"
 dependencies = [
  "defmt 1.2.0",
  "loom",
@@ -5296,9 +5372,9 @@ dependencies = [
 
 [[package]]
 name = "lvgl-rust-gen"
-version = "0.2.0"
+version = "0.3.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "53ef75b49fbbe675fdfba14073aba0298d5e23a6b76929124059ffe6374424b2"
+checksum = "bbb38b1bf4378bb83721ae430b69bb1cdadf48a17fdf51da03c3574c50e79106"
 dependencies = [
  "prettyplease 0.2.37",
  "proc-macro2",
@@ -5310,9 +5386,9 @@ dependencies = [
 
 [[package]]
 name = "lvgl-rust-sys"
-version = "0.3.1+lvgl.9.6.0"
+version = "0.5.1+lvgl.9.6.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6c919899cae7f60177173633493293887db8a1e4a03f3109a9f8999681278823"
+checksum = "1ec00ed6d42fdd755681c989a74d91fda1b6c7c99e1da3904886f10e2f5c6218"
 dependencies = [
  "bindgen 0.72.1",
  "cc",
@@ -5562,13 +5638,13 @@ dependencies = [
  "embassy-executor",
  "embassy-futures",
  "embassy-net",
- "embassy-sync 0.8.0",
+ "embassy-sync 0.9.0",
  "embassy-time",
  "embedded-graphics",
  "embedded-hal-bus",
  "embedded-io-async 0.7.0",
  "embedded-sdmmc",
- "esp-alloc",
+ "esp-alloc 0.12.0",
  "esp-bootloader-esp-idf",
  "esp-hal",
  "esp-hal-smartled",
@@ -5706,6 +5782,12 @@ name = "multiversion_no_op"
 version = "1.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "743fb55ba31b18fb1ecef6bdc9aa2743314978ac084044301a7eee33fb99a20d"
+
+[[package]]
+name = "mutex-traits"
+version = "1.0.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3929f2b5633d29cf7b6624992e5f3c1e9334f1193423e12d17be4faf678cde3f"
 
 [[package]]
 name = "naga"
@@ -6338,9 +6420,9 @@ dependencies = [
  "embassy-executor",
  "embassy-futures",
  "embassy-net",
- "embassy-sync 0.8.0",
+ "embassy-sync 0.9.0",
  "embassy-time",
- "esp-alloc",
+ "esp-alloc 0.12.0",
  "esp-bootloader-esp-idf",
  "esp-hal",
  "esp-hal-smartled",
@@ -6413,7 +6495,7 @@ dependencies = [
  "embassy-time",
  "embedded-io-async 0.7.0",
  "embedded-tls",
- "esp-alloc",
+ "esp-alloc 0.12.0",
  "esp-bootloader-esp-idf",
  "esp-hal",
  "esp-radio",
@@ -6436,7 +6518,7 @@ dependencies = [
  "ecsui",
  "ecsui-mirx",
  "embassy-executor",
- "esp-alloc",
+ "esp-alloc 0.12.0",
  "esp-bootloader-esp-idf",
  "esp-hal",
  "esp-rtos",
@@ -6452,7 +6534,7 @@ dependencies = [
  "defmt 1.2.0",
  "ecsui",
  "embassy-executor",
- "esp-alloc",
+ "esp-alloc 0.12.0",
  "esp-bootloader-esp-idf",
  "esp-hal",
  "esp-rtos",
@@ -6470,7 +6552,7 @@ dependencies = [
  "defmt 1.2.0",
  "ecsui",
  "embassy-executor",
- "esp-alloc",
+ "esp-alloc 0.12.0",
  "esp-bootloader-esp-idf",
  "esp-hal",
  "esp-rtos",
@@ -6498,7 +6580,7 @@ dependencies = [
  "defmt 1.2.0",
  "ecsui",
  "embassy-executor",
- "esp-alloc",
+ "esp-alloc 0.12.0",
  "esp-bootloader-esp-idf",
  "esp-hal",
  "esp-rtos",
@@ -6532,9 +6614,9 @@ dependencies = [
 
 [[package]]
 name = "panweave"
-version = "0.5.1"
+version = "0.6.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "50a430cc14638ac9cfbc82aafe7c619f8e4eb30c24490914f75b95cbbc0b244d"
+checksum = "4ac2aefc5b20967f9585eaf9a3d1f3659499cc144fe761e898d4607fd6968abe"
 dependencies = [
  "heapless 0.9.4",
  "panweave-aps",
@@ -6554,9 +6636,9 @@ dependencies = [
 
 [[package]]
 name = "panweave-aps"
-version = "0.4.0"
+version = "0.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "74cefb9e14dbd06b68ec4a8bde09b1e34b645bf2665d60af75760e2c462a6b9a"
+checksum = "aa3cd673df8e813d26893b3f4b74f63c1c01c26c14f94d31d6dbf9b513523da9"
 dependencies = [
  "heapless 0.9.4",
  "panweave-codec",
@@ -6568,9 +6650,9 @@ dependencies = [
 
 [[package]]
 name = "panweave-bdb"
-version = "0.4.0"
+version = "0.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0a928a4865f2a44f259507bcde0a77de2737024ed0f3bd06f056efb4279a1511"
+checksum = "88a60e91ed695bf47463ccb0c04144025f62ea4806980a0d1a0bfdd4d4e74ecf"
 dependencies = [
  "heapless 0.9.4",
  "panweave-aps",
@@ -6582,27 +6664,27 @@ dependencies = [
 
 [[package]]
 name = "panweave-codec"
-version = "0.2.0"
+version = "0.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e26bd4cccd3fceda4f0fc6c72e83a9c50311255c6378751ea5efafbf8baaeea1"
+checksum = "056578abac1edbb50c04a8c28c8e27fa73915c41399c0e82aea986d61beff91f"
 dependencies = [
  "panweave-types",
 ]
 
 [[package]]
 name = "panweave-device-library"
-version = "0.2.0"
+version = "0.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b606bfc06fea17522d4c72b568777a0b3ce123627b0dc7b0980d64233ec36aec"
+checksum = "644f7ed1094a578345b0549ae7a6ee77f7ea4998abdc376fbd11754bb5992286"
 dependencies = [
  "panweave-types",
 ]
 
 [[package]]
 name = "panweave-mac"
-version = "0.3.0"
+version = "0.4.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0ff08d83b4faf8bc9f777022441802b688385eeeb0d5bd5dc79c202ca8e183c9"
+checksum = "47741417d2948bde6abe01711c72cb9f07611347f12ca1901b4cb1eb1cc0371c"
 dependencies = [
  "heapless 0.9.4",
  "panweave-codec",
@@ -6611,9 +6693,9 @@ dependencies = [
 
 [[package]]
 name = "panweave-nwk"
-version = "0.4.0"
+version = "0.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "488cc0b77b8771c65787cb00dd29cfad6eb34f6a05872048bfc9214da9f74f3f"
+checksum = "5641623eb4afacbcf8dd902fa402f9741437cafc80472b05b5eabce1d0ad8127"
 dependencies = [
  "heapless 0.9.4",
  "panweave-codec",
@@ -6624,9 +6706,9 @@ dependencies = [
 
 [[package]]
 name = "panweave-runtime"
-version = "0.5.1"
+version = "0.6.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "606a9277ab1e278d78acd28a290a370ee13d88b68180880f35607991ed528a4e"
+checksum = "cb2477f9fe2e17f9b8b57084758b2a08632a75f800538b92b397ff0695fbb9b9"
 dependencies = [
  "heapless 0.9.4",
  "panweave-aps",
@@ -6643,9 +6725,9 @@ dependencies = [
 
 [[package]]
 name = "panweave-security"
-version = "0.4.0"
+version = "0.4.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0f2a9d727c3a745d1fce4d60a58180d8f06e67e44dab929395b825dde38eb141"
+checksum = "e64c0a544ecaa92ba4e9649b76d81d60cd0af8388b1ce99fd90e9d699e380aec"
 dependencies = [
  "aes 0.9.4",
  "cipher 0.5.2",
@@ -6658,9 +6740,9 @@ dependencies = [
 
 [[package]]
 name = "panweave-storage"
-version = "0.2.0"
+version = "0.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "66aac1f3a9ab506054d4cd01719bb0426af39ccc152b923c7f7ff48cd7b6f0ef"
+checksum = "e8ad202eace93d8179f179a99747427f0d6d130361feff820909f933ec16258c"
 dependencies = [
  "heapless 0.9.4",
  "panweave-types",
@@ -6668,9 +6750,9 @@ dependencies = [
 
 [[package]]
 name = "panweave-testkit"
-version = "0.3.0"
+version = "0.4.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5035573410853705b171aa198a5382319be235cc327cf7f2bfbb124d914b2670"
+checksum = "dd68b09e60353b6a5efecd9b32b884a374659e68b814486728bece92ea9f2a1d"
 dependencies = [
  "heapless 0.9.4",
  "panweave-mac",
@@ -6679,9 +6761,9 @@ dependencies = [
 
 [[package]]
 name = "panweave-types"
-version = "0.2.0"
+version = "0.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "819332258d55afd6e028d00124b55b97f52f9b1e146ce206a8e9257bf6a2340e"
+checksum = "30501db48ac6bcc96629a30467c3108d1ad5de2b13f4322ee2742016ea0f93f7"
 dependencies = [
  "heapless 0.9.4",
  "rand_core 0.10.1",
@@ -6691,9 +6773,9 @@ dependencies = [
 
 [[package]]
 name = "panweave-zcl"
-version = "0.4.0"
+version = "0.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0eb0f915431287af77416ab4c78323c2c616f2a421d40a7b1089cccd80821be9"
+checksum = "65ea009960c2b24ad4b24ce76d32153156bdab8b3886976b4f598c8a5edf27b2"
 dependencies = [
  "heapless 0.9.4",
  "panweave-aps",
@@ -6704,9 +6786,9 @@ dependencies = [
 
 [[package]]
 name = "panweave-zdo"
-version = "0.4.0"
+version = "0.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d21a6d00f08d13fd7bc8ad445eaecc06e9105abf6d352d75502c5e91b813b1e6"
+checksum = "b70df56c27dc876d1a81688bfcd685b6f7c40c0a863f2c2bfe4f759e5d807dde"
 dependencies = [
  "heapless 0.9.4",
  "panweave-aps",
@@ -8540,11 +8622,11 @@ dependencies = [
  "embassy-executor",
  "embassy-futures",
  "embassy-net",
- "embassy-sync 0.8.0",
+ "embassy-sync 0.9.0",
  "embassy-time",
  "embedded-hal-bus",
  "embedded-io-async 0.7.0",
- "esp-alloc",
+ "esp-alloc 0.12.0",
  "esp-bootloader-esp-idf",
  "esp-hal",
  "esp-radio",
@@ -8698,7 +8780,7 @@ dependencies = [
  "defmt 1.2.0",
  "embassy-executor",
  "embassy-futures",
- "embassy-sync 0.8.0",
+ "embassy-sync 0.9.0",
  "embassy-time",
  "embedded-hal 1.0.0",
  "embedded-io-async 0.7.0",
@@ -8739,7 +8821,7 @@ dependencies = [
  "defmt 1.2.0",
  "embassy-executor",
  "embassy-futures",
- "embassy-sync 0.8.0",
+ "embassy-sync 0.9.0",
  "embassy-time",
  "embedded-hal-bus",
  "esp-bootloader-esp-idf",
@@ -8760,7 +8842,7 @@ dependencies = [
  "defmt 1.2.0",
  "embassy-executor",
  "embassy-futures",
- "embassy-sync 0.8.0",
+ "embassy-sync 0.9.0",
  "embassy-time",
  "embedded-hal-bus",
  "esp-bootloader-esp-idf",
@@ -8782,7 +8864,7 @@ dependencies = [
  "defmt 1.2.0",
  "embassy-executor",
  "embassy-futures",
- "embassy-sync 0.8.0",
+ "embassy-sync 0.9.0",
  "embassy-time",
  "embedded-hal 1.0.0",
  "embedded-io-async 0.7.0",
@@ -8806,7 +8888,7 @@ dependencies = [
  "defmt 1.2.0",
  "embassy-executor",
  "embassy-futures",
- "embassy-sync 0.8.0",
+ "embassy-sync 0.9.0",
  "embassy-time",
  "embedded-hal 1.0.0",
  "embedded-io-async 0.7.0",
@@ -8882,7 +8964,7 @@ dependencies = [
  "defmt 1.2.0",
  "embassy-executor",
  "embassy-futures",
- "embassy-sync 0.8.0",
+ "embassy-sync 0.9.0",
  "embassy-time",
  "embedded-hal 1.0.0",
  "embedded-io-async 0.7.0",
@@ -8910,7 +8992,7 @@ dependencies = [
  "embassy-time",
  "embedded-hal-bus",
  "embedded-tls",
- "esp-alloc",
+ "esp-alloc 0.12.0",
  "esp-bootloader-esp-idf",
  "esp-hal",
  "esp-radio",
@@ -8947,7 +9029,7 @@ dependencies = [
  "defmt 1.2.0",
  "embassy-executor",
  "embedded-hal-bus",
- "esp-alloc",
+ "esp-alloc 0.12.0",
  "esp-bootloader-esp-idf",
  "esp-hal",
  "esp-rtos",
@@ -9156,7 +9238,7 @@ version = "0.1.0"
 dependencies = [
  "defmt 1.2.0",
  "embedded-hal-bus",
- "esp-alloc",
+ "esp-alloc 0.12.0",
  "esp-bootloader-esp-idf",
  "esp-hal",
  "mirui",

@@ -8,7 +8,7 @@
 
 use defmt::{error, info};
 use embassy_executor::Spawner;
-use embassy_sync::blocking_mutex::raw::NoopRawMutex;
+use trouble_host::__export::embassy_sync::blocking_mutex::raw::NoopRawMutex;
 use embassy_time::{Duration, Timer};
 use esp_hal::{Blocking, rmt::Rmt, time::Rate, timer::timg::TimerGroup};
 use esp_hal_smartled::{RmtSmartLeds, buffer_size, color_order};

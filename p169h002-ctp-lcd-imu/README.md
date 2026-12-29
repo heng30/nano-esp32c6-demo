@@ -57,8 +57,7 @@ MPU-6050 模块（GY-521 那种 8 脚板）：
 
 ## 依赖
 
-界面框架 `ecsui` 不在本仓，根 `Cargo.toml` 里是 `ecsui = { path = "../ecsui" }`，
-指向与本仓并列的 `ecsui` 工作副本；没有这份源码时本示例编译不过。
+界面框架 `ecsui` 从 crates.io 引入，根 `Cargo.toml` 里是 `ecsui = { version = "0.1", default-features = false }`。
 
 ## 运行
 
