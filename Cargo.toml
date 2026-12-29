@@ -72,6 +72,7 @@ members = [
   "p169h002-ctp-lcd-imu",
   "p169h002-ctp-lcd-ecsui-clock",
   "p169h002-ctp-lcd-ecsui-adblock",
+  "p169h002-ctp-lcd-ecsui-ltvox",
 ]
 
 exclude = ["esp32c6-top50"]
@@ -90,6 +91,10 @@ overflow-checks = false
 
 # NES 内核是解释器热循环，`opt-level = "s"` 下实测 254 ms/帧；单独提到 3 让模拟器吃满。
 [profile.release.package.x-nes]
+opt-level = 3
+
+# ltvox 引擎热循环是定点乘加与 FFT，按体积优化太慢，单独提到 3。
+[profile.release.package.ltvox]
 opt-level = 3
 # strip = "debuginfo" # 会移除 defmt 调试信息
 
@@ -117,7 +122,8 @@ ili9341 = { version = "0.6", default-features = false, features = ["graphics"] }
 rand_core = { version = "0.6", default-features = false }
 
 ecsui = { path = "../ecsui", default-features = false }
-ecsx = { path = "../ecsui/lib/ecsx", default-features = false }
+ecsx = { package = "ecsui-mirx", path = "../ecsui/lib/ecsx", default-features = false }
+ltvox = { path = "lib/ltvox", default-features = false }
 
 # 嵌入式 UI 框架：no_std + alloc，FramebufSurface 自带 RGB565 帧缓冲，软件光栅化。
 # 1 bit 屏不需要抗锯齿，故不开 quad-aa（默认特性里那个会画出灰边）。

@@ -1,0 +1,33 @@
+LtVox 轻语 for ESP32-C3
+Copyright 2026 lotsbiss and the LtVox contributors.
+
+This distribution includes LtVox's C3 inference engine, three U16 voices,
+serial assistant and compiled pronunciation data. The project's original
+work is licensed under Apache-2.0. Third-party material retains its notices.
+
+Attribution
+-----------
+Chotu TTS v0.3, KingNish
+https://huggingface.co/KingNish/Chotu-TTS-v0.3
+Apache License 2.0. LtVox adaptations include bilingual text processing,
+shared U16 weights, fixed-point inference and streaming PWM or PDM output.
+
+Qwen3-TTS-12Hz-1.7B-Base supplied synthetic speech.
+https://github.com/QwenLM/Qwen3-TTS
+Text sources include AISHELL-3 (Beijing Shell Shell Technology Co., Ltd.),
+Common Voice, Tatoeba, CPP and Chinese-Xinhua.
+The training corpus, teacher weights and original reference recordings are
+not distributed here. The software license does not grant rights to a
+person's identity, likeness or endorsement.
+
+Pronunciation dictionary
+------------------------
+The lookup data in models/speech16.lex includes converted and compacted
+Mandarin character and phrase pronunciations from PyPinyin (MIT,
+licenses/PYPINYIN.txt) and English pronunciations from CMUdict
+(Carnegie Mellon University, licenses/CMUdict.txt), with local overrides.
+https://github.com/mozillazg/python-pinyin
+https://github.com/cmusphinx/cmudict
+
+The serial assistant uses Python/Tk and pySerial. Install pySerial separately.
+The firmware targets Espressif ESP-IDF 6.1 (https://github.com/espressif/esp-idf).

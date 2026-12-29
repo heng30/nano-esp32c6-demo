@@ -1,0 +1,11 @@
+[package]
+name = "ltvox"
+version.workspace = true
+edition.workspace = true
+description = "ltvox-esp32c3 的纯 Rust 离线 TTS 引擎（定点声学模型 + 声码器 + 中英文本前端）"
+license = "Apache-2.0"
+
+[dependencies]
+
+[features]
+default = []

@@ -1,0 +1,19 @@
+[package]
+name = "p169h002-ctp-lcd-ecsui-ltvox"
+version.workspace = true
+edition.workspace = true
+description = "P169H002 240×280 触摸屏 + MAX98357A：ltvox 纯 Rust 离线 TTS 预设文本播放器"
+
+[dependencies]
+esp-hal.workspace = true
+esp-rtos.workspace = true
+esp-bootloader-esp-idf.workspace = true
+esp-alloc.workspace = true
+embassy-executor.workspace = true
+critical-section.workspace = true
+static_cell.workspace = true
+defmt.workspace = true
+rtt-target.workspace = true
+panic-rtt-target.workspace = true
+ecsui.workspace = true
+ltvox.workspace = true

@@ -2049,33 +2049,22 @@ dependencies = [
 ]
 
 [[package]]
-name = "ecsil"
-version = "0.1.0"
-dependencies = [
- "ecsui-schema",
- "proc-macro2",
- "quote",
- "syn 3.0.10",
-]
-
-[[package]]
 name = "ecsui"
 version = "0.1.0"
 dependencies = [
  "critical-section",
  "ecsui-macros",
+ "ecsui-mirx",
  "ecsui-schema",
- "ecsx",
  "hashbrown 0.17.1",
  "rustc-hash 2.1.3",
  "textflow-rs 0.5.0",
 ]
 
 [[package]]
-name = "ecsui-macros"
+name = "ecsui-il"
 version = "0.1.0"
 dependencies = [
- "ecsil",
  "ecsui-schema",
  "proc-macro2",
  "quote",
@@ -2083,15 +2072,26 @@ dependencies = [
 ]
 
 [[package]]
-name = "ecsui-schema"
+name = "ecsui-macros"
 version = "0.1.0"
+dependencies = [
+ "ecsui-il",
+ "ecsui-schema",
+ "proc-macro2",
+ "quote",
+ "syn 3.0.10",
+]
 
 [[package]]
-name = "ecsx"
+name = "ecsui-mirx"
 version = "0.1.0"
 dependencies = [
  "ttf-parser",
 ]
+
+[[package]]
+name = "ecsui-schema"
+version = "0.1.0"
 
 [[package]]
 name = "edge-dhcp"
@@ -5279,6 +5279,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "ltvox"
+version = "0.1.0"
+
+[[package]]
 name = "lvgl-rust"
 version = "0.3.1+lvgl.9.6.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6430,7 +6434,7 @@ dependencies = [
  "critical-section",
  "defmt 1.2.0",
  "ecsui",
- "ecsx",
+ "ecsui-mirx",
  "embassy-executor",
  "esp-alloc",
  "esp-bootloader-esp-idf",
@@ -6438,6 +6442,24 @@ dependencies = [
  "esp-rtos",
  "panic-rtt-target",
  "rtt-target",
+]
+
+[[package]]
+name = "p169h002-ctp-lcd-ecsui-ltvox"
+version = "0.1.0"
+dependencies = [
+ "critical-section",
+ "defmt 1.2.0",
+ "ecsui",
+ "embassy-executor",
+ "esp-alloc",
+ "esp-bootloader-esp-idf",
+ "esp-hal",
+ "esp-rtos",
+ "ltvox",
+ "panic-rtt-target",
+ "rtt-target",
+ "static_cell",
 ]
 
 [[package]]
