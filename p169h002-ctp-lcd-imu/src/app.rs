@@ -6,16 +6,13 @@
 //! 每根轴用一片细长四边形代替，轴尖再加一个小菱形当箭头。
 
 use alloc::{format, rc::Rc, string::String, vec::Vec};
-use core::cell::Cell;
 
 use ecsui::app::App;
 use ecsui::core::reactive::Signal;
 use ecsui::ecs::{DeltaTimeMs, Entity};
-use ecsui::input::event::gesture::GestureSelectors;
 use ecsui::render::path::{Path, PathCmd};
 use ecsui::types::{Color, Dimension, Fixed, Point};
 use ecsui::ui::UiScope;
-use ecsui::ui::Widget;
 use ecsui::ui::element::{image, text, view};
 use ecsui::ui::layout::{LayoutStyle, Position};
 use ecsui::ui::property::prop;
@@ -117,16 +114,6 @@ const CUBE_CENTER: f32 = CUBE_VIEW as f32 / 2.0;
 const CAMERA_TILT_D10: i32 = 200;
 /// 默认相机偏航角（单位 0.1°）：绕屏幕 Y 轴转这个角，露出前 3/4 视角。
 const CAMERA_YAW_D10: i32 = -250;
-/// 相机俯视角范围（单位 0.1°）：-30° 到 75°。
-const CAMERA_TILT_MIN_D10: i32 = -300;
-const CAMERA_TILT_MAX_D10: i32 = 750;
-/// 相机偏航角范围（单位 0.1°）：-100° 到 60°。
-const CAMERA_YAW_MIN_D10: i32 = -1000;
-const CAMERA_YAW_MAX_D10: i32 = 600;
-/// 横向滑动 1 px 改变的相机偏航角（0.1°）。
-const CAMERA_YAW_D10_PER_PX: f32 = 3.5;
-/// 纵向滑动 1 px 改变的相机俯仰角（0.1°）。
-const CAMERA_TILT_D10_PER_PX: f32 = 3.0;
 
 /// 机身侧面轮廓（x, y, z）：机头 +X、Z 向上，y=-0.085 是靠近相机的一侧。
 const FUSELAGE: [[f32; 3]; 13] = [
@@ -332,8 +319,8 @@ impl Projector {
         let (sin_roll, cos_roll) = sin_cos_deg(read.roll_d10 as f32 / 10.0);
         let (sin_pitch, cos_pitch) = sin_cos_deg(read.pitch_d10 as f32 / 10.0);
         let (sin_yaw, cos_yaw) = sin_cos_deg(read.yaw_d10 as f32 / 10.0);
-        let (tilt_sin, tilt_cos) = sin_cos_deg(read.cam_tilt_d10 as f32 / 10.0);
-        let (cam_yaw_sin, cam_yaw_cos) = sin_cos_deg(read.cam_yaw_d10 as f32 / 10.0);
+        let (tilt_sin, tilt_cos) = sin_cos_deg(CAMERA_TILT_D10 as f32 / 10.0);
+        let (cam_yaw_sin, cam_yaw_cos) = sin_cos_deg(CAMERA_YAW_D10 as f32 / 10.0);
         Self {
             sin_roll,
             cos_roll,
@@ -349,9 +336,8 @@ impl Projector {
         }
     }
 
-    /// 先按横滚、俯仰、偏航（机体 X / Y / Z）依次旋转姿态，再套当前相机视角：
-    /// 俯视 `cam_tilt_d10` 分开左右翼，再绕屏幕 Y 轴偏 `cam_yaw_d10` 露出前 3/4；
-    /// 这两个角由屏幕滑动手势实时调整。
+    /// 先按横滚、俯仰、偏航（机体 X / Y / Z）依次旋转姿态，再套固定的相机视角：
+    /// 俯视 `CAMERA_TILT_D10` 分开左右翼，再绕屏幕 Y 轴偏 `CAMERA_YAW_D10` 露出前 3/4。
     fn rotate(&self, vertex: [f32; 3]) -> [f32; 3] {
         let (y2, z2) = (
             vertex[1] * self.cos_roll - vertex[2] * self.sin_roll,
@@ -804,10 +790,6 @@ pub struct Readout {
     pub yaw_d10: i32,
     /// 片上温度，单位 0.1 °C。
     pub temp_cd10: i32,
-    /// 相机俯视角（绕屏幕 X 轴），单位 0.1°。
-    pub cam_tilt_d10: i32,
-    /// 相机偏航角（绕屏幕 Y 轴），单位 0.1°。
-    pub cam_yaw_d10: i32,
 }
 
 /// 传感器本体，插进 World 当资源，由采样系统独占借用。
@@ -819,30 +801,36 @@ pub struct Sensor {
 pub struct Attitude(pub Rc<Signal<Readout>>);
 
 /// 偏航角的积分状态：陀螺是角速度，跨帧累加，所以得单独存。
-struct GyroYaw(f32);
+struct GyroYaw {
+    /// 累计偏航角（度）。
+    angle: f32,
+    /// 上次采样的时钟（纳秒）。
+    last_ns: u64,
+}
 
 #[ecsui::system]
 fn sample_sensor(
     sensor: res!(mut Sensor),
     yaw: res!(mut GyroYaw),
     read: res!(Attitude),
-    dt: res!(optional DeltaTimeMs),
 ) {
     let Some(sample) = sensor.mpu.read() else {
         return;
     };
-    let prev = read.0.get();
-    let dt_ms = dt.as_ref().map_or(8, |dt| dt.0) as f32;
     let accel = sample.accel_mg.map(|mg| mg as f32 / 1000.0);
+    // 积分用 ecsui 之外的原始时钟：整页重绘使一帧 ~300 ms，ecsui 的 DeltaTimeMs 会被钳到 100 ms。
+    let now_ns = ecsui::core::time::clock_now_ns();
+    let dt_s = now_ns.saturating_sub(yaw.last_ns) as f32 / 1_000_000_000.0;
+    yaw.last_ns = now_ns;
 
     // 静止时加速度只测到重力，反算的倾角不会漂；偏航没有参考量，只能积分。
     let roll = atan2_deg(accel[1], accel[2]);
     let pitch = atan2_deg(-accel[0], sqrt(accel[1] * accel[1] + accel[2] * accel[2]));
-    yaw.0 += sample.gyro_dps10[2] as f32 / 10.0 * dt_ms / 1000.0;
-    if yaw.0 > 180.0 {
-        yaw.0 -= 360.0;
-    } else if yaw.0 < -180.0 {
-        yaw.0 += 360.0;
+    yaw.angle += sample.gyro_dps10[2] as f32 / 10.0 * dt_s;
+    if yaw.angle > 180.0 {
+        yaw.angle -= 360.0;
+    } else if yaw.angle < -180.0 {
+        yaw.angle += 360.0;
     }
 
     read.0.set(Readout {
@@ -850,10 +838,8 @@ fn sample_sensor(
         gyro_dps10: sample.gyro_dps10,
         roll_d10: (roll * 10.0) as i32,
         pitch_d10: (pitch * 10.0) as i32,
-        yaw_d10: (yaw.0 * 10.0) as i32,
+        yaw_d10: (yaw.angle * 10.0) as i32,
         temp_cd10: sample.temp_cd10,
-        cam_tilt_d10: prev.cam_tilt_d10,
-        cam_yaw_d10: prev.cam_yaw_d10,
     });
 }
 
@@ -1013,15 +999,14 @@ fn plane_layer(
 
 /// 组装姿态页，返回根实体。
 pub fn build(app: &mut App<BoardSurface>) -> Entity {
-    let read = Rc::new(Signal::new(Readout {
-        cam_tilt_d10: CAMERA_TILT_D10,
-        cam_yaw_d10: CAMERA_YAW_D10,
-        ..Default::default()
-    }));
+    let read = Rc::new(Signal::new(Readout::default()));
     let scroll = Rc::new(Signal::new(ScrollState::default()));
     app.world.insert_resource(Attitude(read.clone()));
     app.world.insert_resource(Scroll(scroll.clone()));
-    app.world.insert_resource(GyroYaw(0.0));
+    app.world.insert_resource(GyroYaw {
+        angle: 0.0,
+        last_ns: ecsui::core::time::clock_now_ns(),
+    });
     app.add_system(sample_sensor::system());
     app.add_system(scroll_background::system());
 
@@ -1158,34 +1143,6 @@ pub fn build(app: &mut App<BoardSurface>) -> Entity {
         readout_line(cx, 218, &read, gyro_line);
         readout_line(cx, 236, &read, angle_line);
         readout_line(cx, 254, &read, temp_line);
-
-        // 全屏透明手势层：左右滑改变相机偏航角，上下滑改变相机俯仰角。
-        let drag_start = Rc::new(Cell::new((0i32, 0i32)));
-        let start_down = drag_start.clone();
-        let start_move = drag_start.clone();
-        let read_down = read.clone();
-        let read_move = read.clone();
-        cx.mount(
-            view()
-                .position(Position::Absolute)
-                .left(0)
-                .top(0)
-                .width(i32::from(WIDTH))
-                .height(i32::from(HEIGHT))
-                .on(Widget::DragStart, "record camera drag start", move |_event| {
-                    let current = read_down.get();
-                    start_down.set((current.cam_yaw_d10, current.cam_tilt_d10));
-                })
-                .on(Widget::DragMove, "orbit camera", move |event| {
-                    let (yaw0, tilt0) = start_move.get();
-                    let yaw = (yaw0 as f32 + event.dx.to_f32() * CAMERA_YAW_D10_PER_PX) as i32;
-                    let tilt = (tilt0 as f32 - event.dy.to_f32() * CAMERA_TILT_D10_PER_PX) as i32;
-                    let mut next = read_move.get();
-                    next.cam_yaw_d10 = yaw.clamp(CAMERA_YAW_MIN_D10, CAMERA_YAW_MAX_D10);
-                    next.cam_tilt_d10 = tilt.clamp(CAMERA_TILT_MIN_D10, CAMERA_TILT_MAX_D10);
-                    read_move.set(next);
-                }),
-        );
     });
 
     root

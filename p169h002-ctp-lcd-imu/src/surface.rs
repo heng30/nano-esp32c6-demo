@@ -1,6 +1,4 @@
-//! 板端 Surface：ecsui 的 RGB565 帧缓冲 + 单槽输入事件，flush 时把脏区推给屏。
-//!
-//! 结构照 `ecsui/examples/sim/surface.rs`，区别是事件队列换成一个槽（每拍最多一个触点事件）。
+//! 板端 Surface：ecsui 的 RGB565 帧缓冲，flush 时把脏区推给屏。
 
 use alloc::boxed::Box;
 
@@ -19,8 +17,6 @@ type FlushFn = Box<dyn FnMut(&[u8], PhysicalRect)>;
 /// 屏后端。
 pub struct BoardSurface {
     framebuffer: FramebufSurface<FlushFn>,
-    /// 还没被 `App` 取走的输入事件。
-    pending: Option<InputEvent>,
 }
 
 impl BoardSurface {
@@ -34,13 +30,7 @@ impl BoardSurface {
                 ColorFormat::RGB565Swapped,
                 Box::new(flush),
             ),
-            pending: None,
         }
-    }
-
-    /// 推一条输入事件，下一帧由 `App` 取走。
-    pub fn push(&mut self, event: InputEvent) {
-        self.pending = Some(event);
     }
 }
 
@@ -60,7 +50,7 @@ impl Surface for BoardSurface {
     }
 
     fn poll_event(&mut self) -> Option<InputEvent> {
-        self.pending.take()
+        None
     }
 }
 
