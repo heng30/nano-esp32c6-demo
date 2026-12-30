@@ -1,18 +1,21 @@
 //! P169H002-CTP 240×280 触摸屏 + MAX98357A 上运行 ltvox 纯 Rust 离线 TTS：
-//! 界面列出四段内置长文本，点哪段就分句合成并播出来。
+//! 点列表卡片先在板端一次推理出整段语音（显示推理动画并写入 flash），再读回播放（显示播放动画）。
 
 #![no_std]
 #![no_main]
 
 extern crate alloc;
 
+mod anim;
 mod app;
 mod audio;
 mod display;
+mod store;
 mod surface;
 mod touch;
 
 use alloc::{boxed::Box, rc::Rc, vec};
+use core::cell::RefCell;
 use core::mem::MaybeUninit;
 use core::sync::atomic::Ordering;
 
@@ -21,13 +24,13 @@ use embassy_executor::Spawner;
 use esp_hal::{
     clock::CpuClock,
     delay::Delay,
-    dma_tx_buffer,
     gpio::{Level, Output, OutputConfig},
     i2c::master::{Config as I2cConfig, I2c},
     i2s::master::{Channels, DataFormat, I2s, TdmConfig},
     spi::master::{Config as SpiConfig, Spi},
-    time::Rate,
+    time::{Instant, Rate},
 };
+use esp_storage::FlashStorage;
 use panic_rtt_target as _;
 
 use ltvox::assets;
@@ -36,24 +39,25 @@ use ltvox::Engine;
 
 esp_bootloader_esp_idf::esp_app_desc!();
 
-/// 堆大小：Engine ≈ 132 KB、计划缓冲 28 KB、ecsui 帧缓冲 131 KB 与控件树。
+/// 堆大小：Engine ≈ 132 KB、计划缓冲 24 KB、ecsui 帧缓冲 131 KB 与控件树。
 const HEAP_SIZE: usize = 384 * 1024;
 /// 单段文本上限；超长时按标点先切块，切后仍放不下再二分。
 const MAX_PIECE_CHARS: usize = 32;
 /// 一块 P8 计划的最大字节数（128 音素内）。
-const PLAN_CAP: usize = 24 * 1024;
+const PLAN_CAP: usize = 8 * 1024;
 const SPI_FREQ_MHZ: u32 = 40;
 const I2C_FREQ_KHZ: u32 = 100;
 const FRAME_MS: u32 = 8;
 const STATS_MS: u32 = 2000;
+/// 推理阶段界面动画刷新间隔（毫秒）。
+const INFER_ANIM_MS: u64 = 60;
+/// 播放阶段界面动画刷新间隔（毫秒）。
+const PLAY_ANIM_MS: u64 = 80;
 const BACKLIGHT_ON: Level = Level::High;
 const TTS_STYLE: i32 = 3;
 
 fn clock_ns() -> u64 {
-    esp_hal::time::Instant::now()
-        .duration_since_epoch()
-        .as_micros()
-        * 1_000
+    Instant::now().duration_since_epoch().as_micros() * 1_000
 }
 
 fn piece_end(s: &str, max_chars: usize) -> usize {
@@ -130,6 +134,104 @@ fn speak_all<F: FnMut(&[i16])>(
     true
 }
 
+fn ui_tick(
+    app: &mut ecsui::app::App<surface::BoardSurface>,
+    touch: &mut touch::Cst816<'_>,
+) {
+    if let Some(event) = touch.poll() {
+        app.backend.push(event);
+    }
+    let _ = app.step();
+}
+
+/// 从 flash 读回 ADPCM，边解码边写环形 DMA，同时驱动播放动画。
+fn play_preset(
+    total_samples: u32,
+    flash: &mut FlashStorage<'static>,
+    speaker: &mut audio::Speaker<'_>,
+    app: &mut ecsui::app::App<surface::BoardSurface>,
+    touch: &mut touch::Cst816<'_>,
+    ui_state: &Rc<ecsui::core::reactive::Signal<app::UiState>>,
+    display: &Rc<RefCell<display::Display<'static>>>,
+    delay: &mut Delay,
+) -> bool {
+    let total = total_samples as usize;
+    if total == 0 {
+        return true;
+    }
+    let mut reader = store::Reader::new(flash, total_samples);
+    let mut pcm = [0i16; 256];
+    let mut written = 0usize;
+    while written < total && written < audio::RING_SAMPLES {
+        let want = (audio::RING_SAMPLES - written).min(pcm.len());
+        let n = reader.decode(&mut pcm[..want]);
+        if n == 0 {
+            break;
+        }
+        speaker.write_pcm(written, &pcm[..n]);
+        written += n;
+    }
+    speaker.start();
+    let started = Instant::now();
+    let total_ms = total as u64 * 1000 / audio::SAMPLE_RATE as u64;
+    let end_ms = total_ms + 300;
+    let lead = audio::RING_SAMPLES / 2;
+    let mut padded = total;
+    let mut ui_at = Instant::now();
+    let mut anim_at = Instant::now();
+    let mut tick: u16 = 0;
+
+    loop {
+        if ui_state.get().page == 0 {
+            speaker.stop();
+            return false;
+        }
+        if (ui_at.elapsed().as_millis() as u32) >= 8 {
+            ui_at = Instant::now();
+            if let Some(event) = touch.poll() {
+                anim::clear(&mut display.borrow_mut());
+                app.backend.push(event);
+            }
+            if anim_at.elapsed().as_millis() as u64 >= PLAY_ANIM_MS {
+                anim_at = Instant::now();
+                tick = tick.wrapping_add(1);
+                anim::draw_play(&mut display.borrow_mut(), tick);
+            }
+            let _ = app.step();
+            if ui_state.get().page == 0 {
+                speaker.stop();
+                return false;
+            }
+        }
+        let elapsed_us = started.elapsed().as_micros();
+        let elapsed_ms = (elapsed_us / 1000) as u64;
+        if elapsed_ms >= end_ms {
+            break;
+        }
+        let head = (elapsed_us * u64::from(audio::SAMPLE_RATE) / 1_000_000) as usize;
+        let target = (head + lead).min(total);
+        while written < target {
+            let want = (target - written).min(pcm.len());
+            let n = reader.decode(&mut pcm[..want]);
+            if n == 0 {
+                written = total;
+                break;
+            }
+            speaker.write_pcm(written, &pcm[..n]);
+            written += n;
+        }
+        let zero_target = (head + audio::RING_SAMPLES - audio::RING_SAFETY_SAMPLES)
+            .min(total + audio::RING_SAMPLES);
+        if padded < zero_target {
+            speaker.write_silence(padded, zero_target - padded);
+            padded = zero_target;
+        }
+        delay.delay_millis(2u32);
+    }
+    speaker.stop();
+    true
+}
+
 #[esp_rtos::main]
 async fn main(_spawner: Spawner) {
     rtt_target::rtt_init_defmt!();
@@ -142,6 +244,7 @@ async fn main(_spawner: Spawner) {
 
     ecsui::core::time::set_clock(clock_ns);
     let mut delay = Delay::new();
+    let mut flash = FlashStorage::new(peripherals.FLASH);
 
     // 引擎与计划缓冲放堆里，避免在栈上构造 130 KB 的大对象。
     let mut engine_mem = Box::<MaybeUninit<Engine<'static>>>::new_uninit();
@@ -174,9 +277,7 @@ async fn main(_spawner: Spawner) {
         .with_ws(peripherals.GPIO5)
         .with_dout(peripherals.GPIO3)
         .build();
-    let buf_a = dma_tx_buffer!(audio::BLOCK_BYTES).expect("dma buf a");
-    let buf_b = dma_tx_buffer!(audio::BLOCK_BYTES).expect("dma buf b");
-    let mut speaker = audio::Speaker::new(tx, buf_a, buf_b);
+    let mut speaker = audio::Speaker::new(tx);
 
     // ---- 屏、背光、触摸（与 ecsui-template 接线相同）----
     let spi = Spi::new(
@@ -186,16 +287,19 @@ async fn main(_spawner: Spawner) {
     .expect("spi config")
     .with_sck(peripherals.GPIO6)
     .with_mosi(peripherals.GPIO7);
-    let mut screen = display::Display::new(
+    let display = Rc::new(RefCell::new(display::Display::new(
         spi,
         Output::new(peripherals.GPIO11, Level::Low, OutputConfig::default()),
         Output::new(peripherals.GPIO10, Level::High, OutputConfig::default()),
         Output::new(peripherals.GPIO18, Level::High, OutputConfig::default()),
         &mut delay,
-    );
-    let surface = surface::BoardSurface::new(move |bytes: &[u8], area| {
-        screen.blit(bytes, area);
-    });
+    )));
+    let surface = {
+        let display = display.clone();
+        surface::BoardSurface::new(move |bytes: &[u8], area| {
+            display.borrow_mut().blit(bytes, area);
+        })
+    };
 
     let ui_state = Rc::new(ecsui::core::reactive::Signal::new(app::UiState::LIST));
     let mut app = ecsui::app::App::new(surface);
@@ -228,42 +332,92 @@ async fn main(_spawner: Spawner) {
     info!("ltvox tts ready, heap_free={}", esp_alloc::HEAP.free());
 
     let mut frames = 0u32;
-    let mut window = esp_hal::time::Instant::now();
+    let mut window = Instant::now();
     loop {
-        if let Some(event) = touch.poll() {
-            app.backend.push(event);
-        }
+        ui_tick(&mut app, &mut touch);
         let req = app::REQUEST.swap(255, Ordering::Relaxed);
         if (req as usize) < app::PRESET_COUNT {
             let _ = app.step();
             let _ = app.step();
-            let started = esp_hal::time::Instant::now();
-            info!("preset {} start heap_free={}", req, esp_alloc::HEAP.free());
-            let mut samples = 0usize;
-            let ok = {
-                let mut emit = |pcm: &[i16]| {
-                    samples += pcm.len();
-                    speaker.push(pcm);
+            let started = Instant::now();
+            info!("preset {} infer start heap_free={}", req, esp_alloc::HEAP.free());
+            let mut tick: u16 = 0;
+            let mut anim_at = Instant::now();
+            anim::clear(&mut display.borrow_mut());
+            anim::draw_infer(&mut display.borrow_mut(), 0);
+            let total_samples = {
+                let mut writer = store::Writer::new();
+                let ok = {
+                    let mut emit = |pcm: &[i16]| {
+                        if writer.push(&mut flash, pcm).is_err() {
+                            warn!("flash write failed");
+                        }
+                        if anim_at.elapsed().as_millis() as u64 >= INFER_ANIM_MS {
+                            anim_at = Instant::now();
+                            tick = tick.wrapping_add(1);
+                            anim::draw_infer(&mut display.borrow_mut(), tick);
+                        }
+                    };
+                    speak_all(engine, &mut plan, app::PRESETS[req as usize], &mut emit)
                 };
-                speak_all(engine, &mut plan, app::PRESETS[req as usize], &mut emit)
+                if !ok {
+                    warn!("preset {} inference failed", req);
+                    anim::clear(&mut display.borrow_mut());
+                    ui_state.set(app::UiState::LIST);
+                    let _ = app.step();
+                    let _ = app.step();
+                    continue;
+                }
+                if writer.finish(&mut flash).is_err() {
+                    warn!("flash finish failed");
+                    anim::clear(&mut display.borrow_mut());
+                    ui_state.set(app::UiState::LIST);
+                    let _ = app.step();
+                    let _ = app.step();
+                    continue;
+                }
+                writer.samples
             };
-            speaker.finish();
             info!(
-                "preset {} done ok={} samples={} elapsed_ms={} heap_free={}",
+                "preset {} infer done samples={} elapsed_ms={} heap_free={}",
                 req,
-                ok,
-                samples,
+                total_samples,
                 started.elapsed().as_millis(),
                 esp_alloc::HEAP.free()
             );
+
+            anim::clear(&mut display.borrow_mut());
             ui_state.set(app::UiState {
                 page: 1,
                 preset: req,
-                playing: false,
-                done: true,
+                phase: app::PHASE_PLAY,
             });
             let _ = app.step();
             let _ = app.step();
+            let finished = play_preset(
+                total_samples,
+                &mut flash,
+                &mut speaker,
+                &mut app,
+                &mut touch,
+                &ui_state,
+                &display,
+                &mut delay,
+            );
+            anim::clear(&mut display.borrow_mut());
+            if finished {
+                info!("preset {} done elapsed_ms={} heap_free={}", req, started.elapsed().as_millis(), esp_alloc::HEAP.free());
+                ui_state.set(app::UiState {
+                    page: 1,
+                    preset: req,
+                    phase: app::PHASE_DONE,
+                });
+                let _ = app.step();
+                let _ = app.step();
+            } else {
+                info!("preset {} cancelled", req);
+                let _ = app.step();
+            }
         }
         if app.step() {
             break;
@@ -277,7 +431,7 @@ async fn main(_spawner: Spawner) {
                 esp_alloc::HEAP.free()
             );
             frames = 0;
-            window = esp_hal::time::Instant::now();
+            window = Instant::now();
         }
         delay.delay_millis(FRAME_MS);
     }

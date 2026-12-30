@@ -6538,6 +6538,7 @@ dependencies = [
  "esp-bootloader-esp-idf",
  "esp-hal",
  "esp-rtos",
+ "esp-storage",
  "ltvox",
  "panic-rtt-target",
  "rtt-target",

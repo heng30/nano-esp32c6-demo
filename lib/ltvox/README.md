@@ -31,7 +31,7 @@ cargo test --release --target x86_64-unknown-linux-gnu --test engine
 
 `tests/engine.rs` 用三段金样（中文、英文、数字/日期）核对 `text_plan` 长度/声子数、
 `say_plan` 采样点数与 PCM CRC32。金样由上游 C 引擎（`ltvox-esp32c3` 的 CMake 配置）交叉跑出。
-`examples/plan_text.rs` 与 `examples/run_plan.rs` 可在宿主机单独 dump 计划或 PCM。
+`examples/plan_text.rs` 与 `examples/run_plan.rs` 可在宿主机单独 dump 计划或 PCM；`examples/render_presets.rs` 会读取 `p169h002-ctp-lcd-ecsui-ltvox/assets/presets.txt` 并把四段语音合成/编码成该示例的 `preset0..3.adpcm` 资源。
 
 ## 已知限制
 

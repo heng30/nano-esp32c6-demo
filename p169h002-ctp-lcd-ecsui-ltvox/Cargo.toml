@@ -16,4 +16,5 @@ defmt.workspace = true
 rtt-target.workspace = true
 panic-rtt-target.workspace = true
 ecsui.workspace = true
+esp-storage.workspace = true
 ltvox.workspace = true

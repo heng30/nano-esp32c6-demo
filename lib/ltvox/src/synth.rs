@@ -202,6 +202,147 @@ fn affine_apply(m: &AffineRef, dst: &mut [i32], x: &View, _n_in: usize) {
     }
 }
 
+/// 面板批量点积：同时算 `R` 行输入对同一权重面板的输出（权重只读一遍）。
+fn dot_panel_batch<const R: usize>(
+    out: &mut [[i32; PANEL]; R],
+    rows: &[View],
+    w: &[u8],
+    k: usize,
+    n: usize,
+) {
+    for r in 0..R {
+        out[r][..n].fill(0);
+    }
+    let groups = k >> 2;
+    let zero = [0i8; 160];
+    let mut xp = [core::ptr::null::<i8>(); R];
+    for r in 0..R {
+        let x = &rows[r].x;
+        xp[r] = if x.len() >= k { x.as_ptr() } else { zero.as_ptr() };
+    }
+    unsafe {
+        let wp = w.as_ptr();
+        let mut j = 0usize;
+        while j + 4 <= n {
+            let mut c = [[0i32; 4]; R];
+            for g in 0..groups {
+                let p = wp.add(g * n * 4 + j * 4);
+                let w0 = *p as i8 as i32;
+                let w1 = *p.add(1) as i8 as i32;
+                let w2 = *p.add(2) as i8 as i32;
+                let w3 = *p.add(3) as i8 as i32;
+                let w4 = *p.add(4) as i8 as i32;
+                let w5 = *p.add(5) as i8 as i32;
+                let w6 = *p.add(6) as i8 as i32;
+                let w7 = *p.add(7) as i8 as i32;
+                let w8 = *p.add(8) as i8 as i32;
+                let w9 = *p.add(9) as i8 as i32;
+                let w10 = *p.add(10) as i8 as i32;
+                let w11 = *p.add(11) as i8 as i32;
+                let w12 = *p.add(12) as i8 as i32;
+                let w13 = *p.add(13) as i8 as i32;
+                let w14 = *p.add(14) as i8 as i32;
+                let w15 = *p.add(15) as i8 as i32;
+                for r in 0..R {
+                    let x = xp[r].add(g * 4);
+                    let x0 = *x as i32;
+                    let x1 = *x.add(1) as i32;
+                    let x2 = *x.add(2) as i32;
+                    let x3 = *x.add(3) as i32;
+                    c[r][0] += x0 * w0 + x1 * w1 + x2 * w2 + x3 * w3;
+                    c[r][1] += x0 * w4 + x1 * w5 + x2 * w6 + x3 * w7;
+                    c[r][2] += x0 * w8 + x1 * w9 + x2 * w10 + x3 * w11;
+                    c[r][3] += x0 * w12 + x1 * w13 + x2 * w14 + x3 * w15;
+                }
+            }
+            for r in 0..R {
+                out[r][j..j + 4].copy_from_slice(&c[r]);
+            }
+            j += 4;
+        }
+        while j < n {
+            let mut c = [0i32; R];
+            for g in 0..groups {
+                let p = wp.add(g * n * 4 + j * 4);
+                let w0 = *p as i8 as i32;
+                let w1 = *p.add(1) as i8 as i32;
+                let w2 = *p.add(2) as i8 as i32;
+                let w3 = *p.add(3) as i8 as i32;
+                for r in 0..R {
+                    let x = xp[r].add(g * 4);
+                    c[r] += *x as i32 * w0
+                        + *x.add(1) as i32 * w1
+                        + *x.add(2) as i32 * w2
+                        + *x.add(3) as i32 * w3;
+                }
+            }
+            for r in 0..R {
+                out[r][j] = c[r];
+            }
+            j += 1;
+        }
+    }
+}
+
+fn affine_batch_r<const R: usize>(
+    m: &AffineRef,
+    dst: &mut [i32],
+    dst_stride: usize,
+    rows: &[View],
+) {
+    let mut tmp = [[0i32; PANEL]; R];
+    let mut j = 0usize;
+    while j < m.o {
+        let width = imin(PANEL as i32, (m.o - j) as i32) as usize;
+        dot_panel_batch::<R>(&mut tmp, rows, &m.w[j * m.n..], m.n, width);
+        for r in 0..R {
+            let d = [&tmp[r][..width], &[][..], &[][..]];
+            let scales = [rows[r].scale, 0, 0];
+            finish_multi(
+                &mut dst[r * dst_stride + j..],
+                &m.bias[j * 4..],
+                &m.scale[j * 4..],
+                &d,
+                1,
+                &scales,
+                width,
+            );
+        }
+        j += PANEL;
+    }
+}
+
+/// 批量单路 Affine：输出按行主序写到 `dst`，行距 `dst_stride`。
+fn affine_batch_apply(m: &AffineRef, dst: &mut [i32], dst_stride: usize, rows: &[View]) {
+    if rows.is_empty() {
+        return;
+    }
+    if (m.n & 3) != 0 {
+        for (r, view) in rows.iter().enumerate() {
+            affine_apply(m, &mut dst[r * dst_stride..], view, m.n);
+        }
+        return;
+    }
+    let mut at = 0usize;
+    while at < rows.len() {
+        let rem = rows.len() - at;
+        let off = at * dst_stride;
+        if rem >= 8 {
+            affine_batch_r::<8>(m, &mut dst[off..], dst_stride, &rows[at..at + 8]);
+            at += 8;
+        } else if rem >= 4 {
+            affine_batch_r::<4>(m, &mut dst[off..], dst_stride, &rows[at..at + 4]);
+            at += 4;
+        } else if rem >= 2 {
+            affine_batch_r::<2>(m, &mut dst[off..], dst_stride, &rows[at..at + 2]);
+            at += 2;
+        } else {
+            affine_apply(m, &mut dst[off..off + m.o], &rows[at], m.n);
+            at += 1;
+        }
+    }
+}
+
 /// 三路 Affine（编码器残差上投影）：权重按面板内 lane 分块。
 fn affine_triple(m: &AffineRef, dst: &mut [i32], a: &View, b: &View, c: &View, k: usize) {
     let mut x = [0i32; PANEL];
@@ -533,6 +674,29 @@ impl RelTables {
     }
 }
 
+const VBATCH: usize = 8;
+
+#[derive(Clone, Copy)]
+struct VocBatchScratch {
+    env: [[i32; 514]; VBATCH],
+    corr: [[i32; 384]; VBATCH],
+    hidden: [[i32; 96]; VBATCH],
+    buf: [[i32; 128]; VBATCH],
+    r36: [Row<36>; VBATCH],
+    r96: [Row<96>; VBATCH],
+    r120: [Row<120>; VBATCH],
+    r128: [Row<128>; VBATCH],
+    inputs: [[i32; 40]; VBATCH + 2],
+    hz: [i32; VBATCH + 1],
+    voiced: [i32; VBATCH],
+}
+
+const _: () = assert!(
+    core::mem::size_of::<VocBatchScratch>()
+        <= core::mem::size_of::<[Row<144>; 96]>() * 3
+);
+
+#[repr(C)]
 pub struct SynthWork {
     pub seq: [Encoded; MAX_PHONES],
     pub count: usize,
@@ -1424,74 +1588,18 @@ fn voc_excite(voc: &VocModel, state: &mut VocState, start: i32, end: i32) {
     state.phase = phase;
 }
 
-fn voc_process(
+fn voc_render(
     voc: &VocModel,
     state: &mut VocState,
-    work: &mut SynthWork,
-    prev: Option<&Frame>,
-    cur: &Frame,
-    next: Option<&Frame>,
-    pcm: &mut [i16; 200],
+    voc_fft: &mut [Cplx; 512],
+    voc_wave: &mut [i32; 514],
+    env: &[i32; 514],
+    corr: &[i32; 384],
+    hz0: i32,
+    hz1: i32,
+    voiced: i32,
+    emit: &mut impl FnMut(&[i16]),
 ) {
-    let SynthWork {
-        voc_in,
-        voc_hidden,
-        voc_buf,
-        voc_corr,
-        voc_env,
-        voc_fft,
-        voc_wave,
-        ..
-    } = work;
-    let frames = [prev, Some(cur), next];
-    for i in 0..3 {
-        if let Some(f) = frames[i] {
-            voc_input(voc, f, &mut voc_in[i]);
-        } else {
-            voc_in[i] = [0; 40];
-        }
-    }
-    let hz0 = voc_pitch(cur);
-    let hz1 = match next {
-        Some(f) => voc_pitch(f),
-        None => hz0,
-    };
-    let voiced = (voc_in[1][1] + ONE) / 2;
-    let mut r36 = Row::<36>::default();
-    r36.pack_sym(&voc_in[1][2..38], 36);
-    affine_apply(&voc.basis, &mut voc_env[..], &r36.view(), 36);
-    let mut buf120 = [0i32; 120];
-    for k in 0..3 {
-        for j in 0..40 {
-            buf120[40 * k + j] = clip(voc_in[k][j], -5 * ONE, 5 * ONE);
-        }
-    }
-    let mut r120 = Row::<120>::default();
-    r120.pack_sym(&buf120, 120);
-    affine_apply(&voc.stem, &mut voc_hidden[..], &r120.view(), 120);
-    for block in voc.block.iter() {
-        let mut normed = [0i32; 96];
-        normed.copy_from_slice(&voc_hidden[..]);
-        norm_apply(&block.norm, &mut normed);
-        let mut r96 = Row::<96>::default();
-        r96.pack_sym(&normed, 96);
-        affine_apply(&block.up, &mut voc_buf[..], &r96.view(), 96);
-        for x in voc_buf.iter_mut() {
-            *x = silu(*x);
-        }
-        let mut r128 = Row::<128>::default();
-        r128.pack_sym(&voc_buf[..], 128);
-        let mut down = [0i32; 96];
-        affine_apply(&block.down, &mut down, &r128.view(), 128);
-        for j in 0..96 {
-            voc_hidden[j] = voc_hidden[j].wrapping_add(down[j]);
-        }
-    }
-    norm_apply(&voc.norm, &mut voc_hidden[..]);
-    let mut r96 = Row::<96>::default();
-    r96.pack_sym(&voc_hidden[..], 96);
-    affine_apply(&voc.head, &mut voc_corr[..], &r96.view(), 96);
-
     if state.time == 0 {
         voc_excite(voc, state, hz0, hz0);
     }
@@ -1510,19 +1618,19 @@ fn voc_process(
     let mut bound = 0u32;
     for j in 0..257 {
         let h = mul(
-            expq(clip(voc_env[j] + voc_band(voc_corr, j), qc(-128, 10), qc(14, 10))),
+            expq(clip(env[j] + voc_band(corr, j), qc(-128, 10), qc(14, 10))),
             v,
         );
         let g0 = mul(
             expq(clip(
-                voc_env[j] + voc_band(&voc_corr[128..256], j),
+                env[j] + voc_band(&corr[128..256], j),
                 qc(-128, 10),
                 qc(14, 10),
             )),
             ONE - mul(v, ONE - voc.damp_at(j)),
         );
         let g = mul(g0, voc.noise);
-        let ph = voc_env[257 + j] + voc_band(&voc_corr[256..384], j);
+        let ph = env[257 + j] + voc_band(&corr[256..384], j);
         let angle = ((ph as i64 * 683565276) >> 19) as u32;
         let re = rsh(h as i64 * cos30(angle) as i64, 30);
         let im = rsh(h as i64 * sin30(angle) as i64, 30);
@@ -1537,12 +1645,166 @@ fn voc_process(
         bound |= (b as u32).wrapping_add(1 << 27) | (d as u32).wrapping_add(1 << 27);
     }
     inverse32(voc_fft, &voc_wave[..], bound);
+    let mut pcm = [0i16; 200];
     for j in 0..200 {
         let y = state.tail[j].wrapping_add(mul(voc_fft[j].r, voc.win_at(j)));
         state.tail[j] = mul(voc_fft[j + 200].r, voc.win_at(j + 200));
         pcm[j] = clip(rsh(y as i64, Q - 15), -32768, 32767) as i16;
     }
     state.time += 1;
+    emit(&pcm);
+}
+
+fn voc_process_batch(
+    voc: &VocModel,
+    state: &mut VocState,
+    work: &mut SynthWork,
+    prev: Option<&Frame>,
+    frames: &[Frame],
+    next: Option<&Frame>,
+    emit: &mut impl FnMut(&[i16]),
+) {
+    let w = frames.len();
+    if w == 0 {
+        return;
+    }
+    let wp = work as *mut SynthWork;
+    let scratch: &mut VocBatchScratch =
+        unsafe { &mut *core::ptr::addr_of_mut!((*wp).dec_a).cast::<VocBatchScratch>() };
+    let VocBatchScratch {
+        env,
+        corr,
+        hidden,
+        buf,
+        r36,
+        r96,
+        r120,
+        r128,
+        inputs,
+        hz,
+        voiced,
+    } = scratch;
+    for i in 0..w + 2 {
+        let f = if i == 0 {
+            prev
+        } else if i <= w {
+            Some(&frames[i - 1])
+        } else {
+            next
+        };
+        if let Some(f) = f {
+            voc_input(voc, f, &mut inputs[i]);
+        } else {
+            inputs[i] = [0; 40];
+        }
+    }
+    for i in 0..w {
+        hz[i] = voc_pitch(&frames[i]);
+        voiced[i] = (inputs[i + 1][1] + ONE) / 2;
+    }
+    hz[w] = match next {
+        Some(f) => voc_pitch(f),
+        None => hz[w - 1],
+    };
+
+    {
+        for i in 0..w {
+            r36[i].pack_sym(&inputs[i + 1][2..38], 36);
+        }
+        let mut views = [View::zero(); VBATCH];
+        for i in 0..w {
+            views[i] = r36[i].view();
+        }
+        let env_flat =
+            unsafe { core::slice::from_raw_parts_mut(env.as_mut_ptr().cast::<i32>(), w * 514) };
+        affine_batch_apply(&voc.basis, env_flat, 514, &views[..w]);
+    }
+
+    let mut buf120 = [0i32; 120];
+    {
+        for i in 0..w {
+            for k in 0..3 {
+                for j in 0..40 {
+                    buf120[40 * k + j] = clip(inputs[i + k][j], -5 * ONE, 5 * ONE);
+                }
+            }
+            r120[i].pack_sym(&buf120, 120);
+        }
+        let mut views = [View::zero(); VBATCH];
+        for i in 0..w {
+            views[i] = r120[i].view();
+        }
+        let hidden_flat =
+            unsafe { core::slice::from_raw_parts_mut(hidden.as_mut_ptr().cast::<i32>(), w * 96) };
+        affine_batch_apply(&voc.stem, hidden_flat, 96, &views[..w]);
+    }
+
+    for block in voc.block.iter() {
+        {
+            for i in 0..w {
+                buf[i][..96].copy_from_slice(&hidden[i]);
+                norm_apply(&block.norm, &mut buf[i][..96]);
+                r96[i].pack_sym(&buf[i][..96], 96);
+            }
+            let mut views = [View::zero(); VBATCH];
+            for i in 0..w {
+                views[i] = r96[i].view();
+            }
+            let buf_up =
+                unsafe { core::slice::from_raw_parts_mut(buf.as_mut_ptr().cast::<i32>(), w * 128) };
+            affine_batch_apply(&block.up, buf_up, 128, &views[..w]);
+        }
+        {
+            for i in 0..w {
+                for x in buf[i].iter_mut() {
+                    *x = silu(*x);
+                }
+                r128[i].pack_sym(&buf[i], 128);
+            }
+            let mut views = [View::zero(); VBATCH];
+            for i in 0..w {
+                views[i] = r128[i].view();
+            }
+            let buf_dn =
+                unsafe { core::slice::from_raw_parts_mut(buf.as_mut_ptr().cast::<i32>(), w * 96) };
+            affine_batch_apply(&block.down, buf_dn, 96, &views[..w]);
+            for i in 0..w {
+                for j in 0..96 {
+                    hidden[i][j] = hidden[i][j].wrapping_add(buf_dn[i * 96 + j]);
+                }
+            }
+        }
+    }
+    {
+        for i in 0..w {
+            norm_apply(&voc.norm, &mut hidden[i]);
+            r96[i].pack_sym(&hidden[i], 96);
+        }
+        let mut views = [View::zero(); VBATCH];
+        for i in 0..w {
+            views[i] = r96[i].view();
+        }
+        let corr_flat =
+            unsafe { core::slice::from_raw_parts_mut(corr.as_mut_ptr().cast::<i32>(), w * 384) };
+        affine_batch_apply(&voc.head, corr_flat, 384, &views[..w]);
+    }
+
+    let voc_fft = unsafe { &mut *core::ptr::addr_of_mut!((*wp).voc_fft) };
+    let voc_wave = unsafe { &mut *core::ptr::addr_of_mut!((*wp).voc_wave) };
+    for i in 0..w {
+        voc_render(
+            voc,
+            state,
+            voc_fft,
+            voc_wave,
+            &env[i],
+            &corr[i],
+            hz[i],
+            hz[i + 1],
+            voiced[i],
+            emit,
+        );
+    }
 }
 
 pub struct Engine<'a> {
@@ -1553,7 +1815,8 @@ pub struct Engine<'a> {
     pub scratch: crate::text::TextScratch,
     pub vs: VocState,
     voc_prev: Option<Frame>,
-    voc_pending: Option<Frame>,
+    voc_buf: [Frame; VBATCH],
+    voc_len: usize,
 }
 
 impl<'a> Engine<'a> {
@@ -1572,7 +1835,8 @@ impl<'a> Engine<'a> {
             scratch: crate::text::TextScratch::new(),
             vs: VocState::new(),
             voc_prev: None,
-            voc_pending: None,
+            voc_buf: [Frame::default(); VBATCH],
+            voc_len: 0,
         })
     }
 
@@ -1599,43 +1863,34 @@ impl<'a> Engine<'a> {
             crate::text::TextScratch::init_in_place(core::ptr::addr_of_mut!((*base).scratch));
             core::ptr::addr_of_mut!((*base).vs).write(VocState::new());
             core::ptr::addr_of_mut!((*base).voc_prev).write(None);
-            core::ptr::addr_of_mut!((*base).voc_pending).write(None);
+            core::ptr::addr_of_mut!((*base).voc_buf).write([Frame::default(); VBATCH]);
+            core::ptr::addr_of_mut!((*base).voc_len).write(0);
             Some(&mut *base)
         }
     }
 
     fn voc_push<F: FnMut(&[i16])>(&mut self, f: Frame, emit: &mut F) {
-        if let Some(cur) = self.voc_pending {
-            let mut pcm = [0i16; 200];
-            voc_process(
-                &self.voc,
-                &mut self.vs,
-                &mut self.work,
-                self.voc_prev.as_ref(),
-                &cur,
-                Some(&f),
-                &mut pcm,
-            );
-            emit(&pcm);
-            self.voc_prev = Some(cur);
+        if self.voc_len == VBATCH {
+            let frames = self.voc_buf;
+            let prev = self.voc_prev;
+            voc_process_batch(&self.voc, &mut self.vs, &mut self.work, prev.as_ref(), &frames, Some(&f), emit);
+            self.voc_prev = Some(frames[VBATCH - 1]);
+            self.voc_buf[0] = f;
+            self.voc_len = 1;
+        } else {
+            self.voc_buf[self.voc_len] = f;
+            self.voc_len += 1;
         }
-        self.voc_pending = Some(f);
     }
 
     fn voc_finish<F: FnMut(&[i16])>(&mut self, emit: &mut F) {
-        if let Some(cur) = self.voc_pending.take() {
-            let mut pcm = [0i16; 200];
-            voc_process(
-                &self.voc,
-                &mut self.vs,
-                &mut self.work,
-                self.voc_prev.as_ref(),
-                &cur,
-                None,
-                &mut pcm,
-            );
-            emit(&pcm);
-            self.voc_prev = Some(cur);
+        if self.voc_len > 0 {
+            let frames = self.voc_buf;
+            let len = self.voc_len;
+            let prev = self.voc_prev;
+            voc_process_batch(&self.voc, &mut self.vs, &mut self.work, prev.as_ref(), &frames[..len], None, emit);
+            self.voc_prev = Some(frames[len - 1]);
+            self.voc_len = 0;
         }
     }
 
@@ -1651,7 +1906,7 @@ impl<'a> Engine<'a> {
         }
         self.vs.reset();
         self.voc_prev = None;
-        self.voc_pending = None;
+        self.voc_len = 0;
         let mut off = 16usize;
         let mut last_of_part: Option<Frame> = None;
         let mut frames = [Frame::default(); 64];

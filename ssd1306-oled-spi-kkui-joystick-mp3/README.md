@@ -20,7 +20,7 @@ SSD1306 128×64 OLED 上的 **MP3 播放器**：首页三个入口（音乐 / �
   格式化补丁是 `src/fat32.rs`（从 `ssd1306-oled-spi-kkui-folder` 复制，改那边要同步）；
   只认 **8.3 短名**，长名会被拒，上位机上传前会自己压成短名
 - 解码：`threepm`（ThreePM，libhelix 派生的定点解码器，C6 没有 FPU）
-- 音频：I2S0 + AHB_GDMA 双缓冲，一块在 DMA 里播的同时解下一块
+- 音频：I2S0 + AHB_GDMA 64 KB 环形 DMA（`dma_tx_stream_buffer!`），整首只 `write` 一次，MP3 按帧推进环，环满等描述符归还
 - 日志：defmt over RTT（不是串口）
 
 ## 接线

@@ -190,6 +190,67 @@ impl<'d> Display<'d> {
         }
     }
 
+    fn begin_pixels(&mut self, x: u16, y: u16, w: u16, h: u16) {
+        let x1 = x + w - 1;
+        let y0 = y + Y_OFFSET;
+        let y1 = y0 + h - 1;
+        self.command(CASET, &[(x >> 8) as u8, x as u8, (x1 >> 8) as u8, x1 as u8]);
+        self.command(RASET, &[(y0 >> 8) as u8, y0 as u8, (y1 >> 8) as u8, y1 as u8]);
+        self.cs.set_low();
+        self.dc.set_low();
+        self.write(&[RAMWR]);
+        self.dc.set_high();
+    }
+
+    fn end_pixels(&mut self) {
+        self.cs.set_high();
+    }
+
+    /// 直接用纯色填一块可见区矩形（坐标以 240×280 可视区为准）。
+    pub fn fill_rect(&mut self, x: u16, y: u16, w: u16, h: u16, rgb565: u16) {
+        if w == 0 || h == 0 {
+            return;
+        }
+        let hi = (rgb565 >> 8) as u8;
+        let lo = rgb565 as u8;
+        let mut chunk = [0u8; 256];
+        let mut i = 0;
+        while i < 256 {
+            chunk[i] = hi;
+            chunk[i + 1] = lo;
+            i += 2;
+        }
+        let mut left = w as usize * h as usize * 2;
+        self.begin_pixels(x, y, w, h);
+        while left > 0 {
+            let n = left.min(chunk.len());
+            self.write(&chunk[..n]);
+            left -= n;
+        }
+        self.end_pixels();
+    }
+
+    /// 在动画区画一个 7×7 的圆点（半径 3）。
+    pub fn draw_dot(&mut self, cx: u16, cy: u16, rgb565: u16) {
+        let hi = (rgb565 >> 8) as u8;
+        let lo = rgb565 as u8;
+        let mut buf = [0xFFu8; 7 * 7 * 2];
+        for dy in 0..7i32 {
+            for dx in 0..7i32 {
+                let rx = dx - 3;
+                let ry = dy - 3;
+                if rx * rx + ry * ry <= 13 {
+                    let idx = ((dy * 7 + dx) * 2) as usize;
+                    buf[idx] = hi;
+                    buf[idx + 1] = lo;
+                }
+            }
+        }
+        self.begin_pixels(cx - 3, cy - 3, 7, 7);
+        self.write(&buf);
+        self.end_pixels();
+    }
+
     /// 递交 `frame` 里 `area` 盖住的那几行。`frame` 是整帧 RGB565（高字节在前）。
     pub fn blit(&mut self, frame: &[u8], area: PhysicalRect) {
         let started = esp_hal::time::Instant::now();

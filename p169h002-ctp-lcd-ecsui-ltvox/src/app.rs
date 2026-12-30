@@ -29,6 +29,13 @@ pub const PRESET_COUNT: usize = 4;
 /// 待播放的预设下标（255 = 无请求）。
 pub static REQUEST: AtomicU8 = AtomicU8::new(255);
 
+/// 播放页阶段：板端推理中。
+pub const PHASE_INFER: u8 = 1;
+/// 播放页阶段：播放中。
+pub const PHASE_PLAY: u8 = 2;
+/// 播放页阶段：已播完。
+pub const PHASE_DONE: u8 = 3;
+
 /// 当前界面状态：列表页 / 播放页。
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub struct UiState {
@@ -36,13 +43,11 @@ pub struct UiState {
     pub page: u8,
     /// 选中的预设下标。
     pub preset: u8,
-    /// 正在合成/播放。
-    pub playing: bool,
-    /// 已播完，停在播放页等返回。
-    pub done: bool,
+    /// 播放页阶段（`PHASE_*`）。
+    pub phase: u8,
 }
 impl UiState {
-    pub const LIST: Self = Self { page: 0, preset: 0, playing: false, done: false };
+    pub const LIST: Self = Self { page: 0, preset: 0, phase: 0 };
 }
 
 pub const PRESET_NAMES: [&str; PRESET_COUNT] = [
@@ -113,8 +118,7 @@ pub fn build(app: &mut App<BoardSurface>, state: Rc<Signal<UiState>>) -> Entity 
                         tap_state.set(UiState {
                             page: 1,
                             preset: i as u8,
-                            playing: true,
-                            done: false,
+                            phase: PHASE_INFER,
                         });
                     }),
             );
@@ -159,7 +163,7 @@ pub fn build(app: &mut App<BoardSurface>, state: Rc<Signal<UiState>>) -> Entity 
         cx.bind_property::<prop::Visible>(card, move || s.get().page == 1);
 
         let head = cx.mount(
-            text("NOW PLAYING")
+            text("INFERRING")
                 .position(Position::Absolute)
                 .left(20)
                 .top(20)
@@ -168,6 +172,16 @@ pub fn build(app: &mut App<BoardSurface>, state: Rc<Signal<UiState>>) -> Entity 
         );
         let s = state.clone();
         cx.bind_property::<prop::Visible>(head, move || s.get().page == 1);
+        let head_state = state.clone();
+        cx.bind_property::<prop::TextContent>(head, move || {
+            match head_state.get().phase {
+                PHASE_INFER => "INFERRING",
+                PHASE_PLAY => "NOW PLAYING",
+                PHASE_DONE => "FINISHED",
+                _ => "READY",
+            }
+            .to_string()
+        });
 
         let name = cx.mount(
             text("")
@@ -198,31 +212,13 @@ pub fn build(app: &mut App<BoardSurface>, state: Rc<Signal<UiState>>) -> Entity 
         cx.bind_property::<prop::Visible>(sub, move || s.get().page == 1);
         let sub_state = state.clone();
         cx.bind_property::<prop::TextContent>(sub, move || {
-            let st = sub_state.get();
-            if st.playing {
-                "synthesizing and playing..."
-            } else if st.done {
-                "finished · tap BACK for playlist"
-            } else {
-                "ready"
+            match sub_state.get().phase {
+                PHASE_INFER => "inferring speech on board...",
+                PHASE_PLAY => "playing from flash buffer",
+                PHASE_DONE => "finished · tap BACK for playlist",
+                _ => "ready",
             }
             .to_string()
-        });
-
-        let bar = cx.mount(
-            view()
-                .position(Position::Absolute)
-                .left(20)
-                .top(132)
-                .width(200)
-                .height(4)
-                .bg_color(ACCENT)
-                .border_radius(2),
-        );
-        let s = state.clone();
-        cx.bind_property::<prop::Visible>(bar, move || {
-            let st = s.get();
-            st.page == 1 && st.playing
         });
 
         let hint = cx.mount(
@@ -253,13 +249,15 @@ pub fn build(app: &mut App<BoardSurface>, state: Rc<Signal<UiState>>) -> Entity 
                     back_state.set(UiState {
                         page: 0,
                         preset: cur.preset,
-                        playing: false,
-                        done: false,
+                        phase: 0,
                     });
                 }),
         );
         let s = state.clone();
-        cx.bind_property::<prop::Visible>(back, move || s.get().page == 1);
+        cx.bind_property::<prop::Visible>(back, move || {
+            let st = s.get();
+            st.page == 1 && st.phase == PHASE_DONE
+        });
         let back_label = cx.mount(
             text("BACK")
                 .position(Position::Absolute)
@@ -268,8 +266,32 @@ pub fn build(app: &mut App<BoardSurface>, state: Rc<Signal<UiState>>) -> Entity 
                 .font_size(7)
                 .text_color(TEXT),
         );
-        let s = state;
-        cx.bind_property::<prop::Visible>(back_label, move || s.get().page == 1);
+        let s = state.clone();
+        cx.bind_property::<prop::Visible>(back_label, move || {
+            let st = s.get();
+            st.page == 1 && st.phase == PHASE_DONE
+        });
+        let wait_state = state.clone();
+        let wait = cx.mount(
+            text("")
+                .position(Position::Absolute)
+                .left(20)
+                .top(195)
+                .font_size(6)
+                .text_color(LABEL),
+        );
+        let s = state.clone();
+        cx.bind_property::<prop::Visible>(wait, move || {
+            let st = s.get();
+            st.page == 1 && (st.phase == PHASE_INFER || st.phase == PHASE_PLAY)
+        });
+        cx.bind_property::<prop::TextContent>(wait, move || {
+            match wait_state.get().phase {
+                PHASE_INFER => "INFERRING - PLEASE WAIT",
+                _ => "PLAYING - PLEASE WAIT",
+            }
+            .to_string()
+        });
     });
 
     root

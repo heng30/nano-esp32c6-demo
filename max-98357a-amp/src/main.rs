@@ -5,9 +5,9 @@ use defmt::info;
 use esp_hal::{
     Blocking,
     clock::CpuClock,
-    dma::DmaTxBuf,
-    dma_tx_buffer,
-    i2s::master::{Channels, DataFormat, I2s, I2sTx, TdmConfig, UnitConfig},
+    dma::DmaTxStreamBuf,
+    dma_tx_stream_buffer,
+    i2s::master::{Channels, DataFormat, I2s, I2sTx, I2sTxDmaTransfer, TdmConfig, UnitConfig},
     time::Rate,
 };
 use panic_rtt_target as _;
@@ -19,8 +19,10 @@ esp_bootloader_esp_idf::esp_app_desc!();
 const WAV: &[u8] = include_bytes!("../../assets/videos/test.wav");
 /// 内嵌的测试音频：44.1 kHz / 单声道 / 64 kbps CBR MP3（4 分 11 秒，2.0 MB，带封面）。
 const MP3: &[u8] = include_bytes!("../../assets/videos/test.mp3");
-/// DMA 单次搬运的字节数，64 KB ≈ 0.74 s 音频。
-const CHUNK: usize = 64 * 1024;
+/// I2S 环形 DMA 缓冲的字节数：44.1 kHz 下约 0.37 s（立体声）/ 0.74 s（单声道）。
+const RING: usize = 64 * 1024;
+/// 每个 DMA 描述符的字节数（硬件上限 4095）。
+const DESC: usize = 4095;
 /// 喂给 ThreePM 的分片大小，与它内部 2048 字节的环形缓冲对齐。
 const FEED: usize = 512;
 /// 一个 MP3 帧最多 1152 样本/声道 × 2 声道 × 2 字节。
@@ -132,8 +134,7 @@ fn main() -> ! {
     );
     info!("mp3: {} Hz, {} ch", mp3_rate, mp3_channels);
 
-    let mut buf = dma_tx_buffer!(CHUNK).expect("dma tx buffer allocation failed");
-    let mut spare = dma_tx_buffer!(CHUNK).expect("dma tx buffer allocation failed");
+    let mut audio = dma_tx_stream_buffer!(RING, DESC);
 
     let i2s = I2s::new(
         peripherals.I2S0,
@@ -161,11 +162,11 @@ fn main() -> ! {
     loop {
         configure(&mut tx, wav_rate, wav_channels);
         info!("round {}: wav", round);
-        (tx, buf) = play_wav(tx, buf, pcm);
+        (tx, audio) = play_wav(tx, audio, pcm);
 
         configure(&mut tx, mp3_rate, mp3_channels as u16);
         info!("round {}: mp3", round);
-        (tx, buf, spare) = play_mp3(tx, buf, spare);
+        (tx, audio) = play_mp3(tx, audio);
 
         round += 1;
     }
@@ -184,33 +185,74 @@ fn configure(tx: &mut I2sTx<'_, Blocking>, rate: u32, channels: u16) {
     tx.apply_config(&config).expect("i2s apply_config failed");
 }
 
-/// 把 WAV 的 PCM 数据按块送进 I2S，播完一轮返回。
-fn play_wav<'d>(
-    mut tx: I2sTx<'d, Blocking>,
-    mut buf: DmaTxBuf,
-    pcm: &[u8],
-) -> (I2sTx<'d, Blocking>, DmaTxBuf) {
-    for chunk in pcm.chunks(CHUNK) {
-        buf.fill(chunk);
-        let (result, back, restored) = tx.write(buf).expect("i2s write failed").wait();
-        result.expect("i2s dma transfer failed");
-        tx = back;
-        buf = restored;
-    }
-
-    (tx, buf)
+/// 把环的内部游标清回初始；换下一段前必须调。
+fn reset_ring(audio: DmaTxStreamBuf) -> DmaTxStreamBuf {
+    let (descriptors, buffer) = audio.split();
+    DmaTxStreamBuf::new(descriptors, buffer).expect("ring rebuild")
 }
 
-/// 解一块 MP3 到 `buf`，返回写入的字节数；没有更多数据时返回 `None`。
-fn decode_chunk(
+/// 等环里腾出空间（阻塞死了等；这个示例没有别的任务要跑）。
+/// 返回 `false` 表示 DMA 已经空转停下（解码慢过播放），调用方应结束本轮。
+fn wait_available(tx: &mut I2sTxDmaTransfer<'_, Blocking, DmaTxStreamBuf>) -> bool {
+    loop {
+        if tx.available_bytes() > 0 {
+            return true;
+        }
+        if tx.is_done() {
+            return false;
+        }
+        core::hint::spin_loop();
+    }
+}
+
+/// 等环里最后一段排队的采样也播完。
+fn wait_drained(tx: &mut I2sTxDmaTransfer<'_, Blocking, DmaTxStreamBuf>) {
+    while !tx.is_done() {
+        core::hint::spin_loop();
+    }
+}
+
+/// 把 WAV 的 PCM 数据推进环形缓冲并播完一轮。
+fn play_wav<'d>(
+    tx: I2sTx<'d, Blocking>,
+    mut audio: DmaTxStreamBuf,
+    pcm: &[u8],
+) -> (I2sTx<'d, Blocking>, DmaTxStreamBuf) {
+    let mut pos = 0usize;
+    while pos < pcm.len() {
+        let n = audio.push(&pcm[pos..]);
+        if n == 0 {
+            break;
+        }
+        pos += n;
+    }
+    if pos == 0 {
+        return (tx, audio);
+    }
+    let mut transfer = tx.write(audio).expect("i2s write failed");
+    while pos < pcm.len() {
+        let n = transfer.push(&pcm[pos..]);
+        if n == 0 {
+            if !wait_available(&mut transfer) {
+                break;
+            }
+        } else {
+            pos += n;
+        }
+    }
+    wait_drained(&mut transfer);
+    let (tx, audio) = transfer.stop();
+    (tx, reset_ring(audio))
+}
+
+/// 解一帧 MP3 到 `pcm`，并把 PCM 字节原地写进 `pcm` 的内存；返回有效字节数，`None` 表示读完。
+fn decode_mp3_frame(
     decoder: &mut EasyMode,
-    pcm: &mut [i16],
+    pcm: &mut [i16; MAX_FRAME_BYTES / 2],
     audio: &[u8],
     pos: &mut usize,
-    buf: &mut DmaTxBuf,
 ) -> Option<usize> {
-    let mut filled = 0;
-    while filled + MAX_FRAME_BYTES <= CHUNK {
+    loop {
         while decoder.buffer_free() >= FEED && *pos < audio.len() {
             let end = (*pos + FEED).min(audio.len());
             let n = decoder.add_data(&audio[*pos..end]);
@@ -219,66 +261,85 @@ fn decode_chunk(
             }
             *pos += n;
         }
-
-        // 对帧头阶段也会返回 false，只要还有数据就继续喂
         if !decoder.mp3_decode_ready() {
             if *pos >= audio.len() && decoder.buffer_used() == 0 {
-                break;
+                return None;
             }
             continue;
         }
-
         let Ok(samples) = decoder.decode(pcm) else {
-            break;
+            return None;
         };
-
-        let target = &mut buf.as_mut_slice()[filled..filled + samples * 2];
-        for (dst, src) in target
-            .as_chunks_mut::<2>()
-            .0
-            .iter_mut()
-            .zip(pcm[..samples].iter())
-        {
-            *dst = src.to_le_bytes();
+        let bytes = unsafe {
+            core::slice::from_raw_parts_mut(pcm.as_mut_ptr().cast::<u8>(), pcm.len() * 2)
+        };
+        for (i, s) in pcm[..samples].iter().copied().enumerate() {
+            let b = s.to_le_bytes();
+            bytes[i * 2] = b[0];
+            bytes[i * 2 + 1] = b[1];
         }
-        filled += samples * 2;
+        return Some(samples * 2);
     }
-
-    if filled == 0 { None } else { Some(filled) }
 }
 
-/// 双缓冲播 MP3：DMA 播一块的同时解下一块，避免解码时间变成静音空档。
+/// 用环形 DMA 播内嵌 MP3（整首只 `write` 一次）。
 fn play_mp3<'d>(
-    mut tx: I2sTx<'d, Blocking>,
-    mut playing: DmaTxBuf,
-    mut spare: DmaTxBuf,
-) -> (I2sTx<'d, Blocking>, DmaTxBuf, DmaTxBuf) {
-    let audio = &MP3[skip_id3(MP3)..];
+    tx: I2sTx<'d, Blocking>,
+    mut audio: DmaTxStreamBuf,
+) -> (I2sTx<'d, Blocking>, DmaTxStreamBuf) {
+    let audio_src = &MP3[skip_id3(MP3)..];
     let mut decoder = EasyMode::new();
     let mut pcm = [0i16; MAX_FRAME_BYTES / 2];
     let mut pos = 0usize;
+    let mut pending: Option<(usize, usize)> = None;
+    let mut prefilled = 0usize;
 
-    let Some(filled) = decode_chunk(&mut decoder, &mut pcm, audio, &mut pos, &mut playing) else {
-        return (tx, playing, spare);
-    };
-    playing.set_length(filled);
-    let mut transfer = tx.write(playing).expect("i2s write failed");
+    // 先解到环满再启动 DMA
+    loop {
+        if pending.is_none() {
+            match decode_mp3_frame(&mut decoder, &mut pcm, audio_src, &mut pos) {
+                Some(total) => pending = Some((0, total)),
+                None => break,
+            }
+        }
+        let (off, total) = pending.unwrap();
+        let bytes = unsafe {
+            core::slice::from_raw_parts(pcm.as_ptr().cast::<u8>(), pcm.len() * 2)
+        };
+        let n = audio.push(&bytes[off..total]);
+        if n == 0 {
+            let (off, _) = pending.unwrap();
+            pending = Some((off, total));
+            break;
+        }
+        pending = if off + n >= total { None } else { Some((off + n, total)) };
+        prefilled += n;
+    }
+    if prefilled == 0 {
+        return (tx, audio);
+    }
+    let mut transfer = tx.write(audio).expect("i2s write failed");
 
     loop {
-        // 正在播 playing，同时把下一块解进空闲的 spare
-        let next = decode_chunk(&mut decoder, &mut pcm, audio, &mut pos, &mut spare);
-
-        let (result, back, done) = transfer.wait();
-        result.expect("i2s dma transfer failed");
-        tx = back;
-        playing = done;
-
-        let Some(filled) = next else {
-            return (tx, playing, spare);
-        };
-
-        spare.set_length(filled);
-        core::mem::swap(&mut playing, &mut spare);
-        transfer = tx.write(playing).expect("i2s write failed");
+        while let Some((off, total)) = pending {
+            let bytes = unsafe {
+                core::slice::from_raw_parts(pcm.as_ptr().cast::<u8>(), pcm.len() * 2)
+            };
+            let n = transfer.push(&bytes[off..total]);
+            if n == 0 {
+                if !wait_available(&mut transfer) {
+                    break;
+                }
+            } else {
+                pending = if off + n >= total { None } else { Some((off + n, total)) };
+            }
+        }
+        match decode_mp3_frame(&mut decoder, &mut pcm, audio_src, &mut pos) {
+            Some(total) => pending = Some((0, total)),
+            None => break,
+        }
     }
+    wait_drained(&mut transfer);
+    let (tx, audio) = transfer.stop();
+    (tx, reset_ring(audio))
 }

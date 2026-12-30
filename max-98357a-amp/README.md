@@ -36,9 +36,10 @@
   （单声道用 `Channels::MONO`，立体声用 `Channels::STEREO`）。
 - WAV 头在运行时解析（`parse_wav`），MP3 用 `EasyMode` 解帧；两者都是立体声帧原样送出，
   由 MAX98357A 在片内混成单声道。
-- 数据都在 flash（`include_bytes!`），DMA 读不了 flash，所以按 64 KB 一块拷进 `.bss` 的
-  `DmaTxBuf` 再送。WAV 直接 `fill`；MP3 用**双缓冲**：一块在 DMA 播的同时把下一块解进另一个
-  缓冲，否则解码那几十毫秒会变成每块一次的静音空档（实测听起来就是「卡」）。
+- 数据都在 flash（`include_bytes!`），DMA 读不了 flash，所以推进 `.bss` 的 **64 KB 环形 DMA**
+  （`dma_tx_stream_buffer!`，每描述符 4095 B）。整段只 `tx.write` 一次：WAV 直接切片推环，MP3
+  按帧解码后原地转成字节推环，环满就自旋等描述符归还。这样 I2S 时钟全程不停，避免双缓冲换块时
+  `tx_stop`/`reset_tx` 造成的每块一次「喀」与卡顿。
 - MP3 的 ID3v2 标签要自己先跳过（`skip_id3`）：`test.mp3` 的标签有 69 686 字节，远大于
   ThreePM 内部 2048 字节的环缓冲，不跳会让 `mp3_decode_ready` 反复返回 false，看起来像
   「没有数据」。

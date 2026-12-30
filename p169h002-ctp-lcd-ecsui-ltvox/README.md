@@ -4,12 +4,15 @@
 用**纯 Rust** 移植到 ESP32-C6 + P169H002-CTP 240×280 触摸屏，并用 MAX98357A I2S 功放播放：
 
 - 界面是 `ecsui`：**播放列表页 → 播放页**。列表页四张卡片（Dialogue / Chongqing Weather /
-  Flight Lesson / Reading & Numbers），点一张进入播放页并开始合成、播放；播完播放页显示
-  `finished · tap BACK for playlist`，点 `BACK` 回列表页。
+  Flight Lesson / Reading & Numbers），点一张进入播放页：先在板端一次推理出整段语音（屏幕显示
+  `INFERRING` 与循环亮点动画，同时把 PCM 以 IMA ADPCM 压进 flash 原始区），推理完成后自动切到
+  `NOW PLAYING` 用波形动画播放；播完显示 `FINISHED · tap BACK for playlist`，点 `BACK` 回列表页，
+  播放中 `BACK` 可立即停止。
 - 文本在固件内按标点切成 ≤32 字的段落，再逐段 `ltvox::text::text_plan` 生成 P8 计划并合成；
-  一段超过引擎单计划上限时再二分。
+  一段超过引擎单计划上限时再二分。整段合成完后才从 flash 读回播放，播放阶段 CPU 只做 ADPCM
+  解码与 I2S 环形 DMA 补给，不再受推理速度影响。
 - 引擎在仓内独立的 `lib/ltvox`：模型权重、词库、声学模型与声码器推理全部是 Rust，**没有 C/asm**。
-  本目录只做板级外设、UI 与 I2S 输出。
+  本目录只做板级外设、UI、flash 缓存与 I2S 输出。
 - 模型、词库、声线（`01.spk`）原样内嵌在 `lib/ltvox/assets/models/`（来源与许可见
   `lib/ltvox/LICENSE`、`lib/ltvox/NOTICE`）。
 
@@ -47,8 +50,9 @@
 | SD | 悬空 | 悬空 = 使能，按 (L+R)/2 混音 |
 | GAIN | 悬空 | 悬空 = 9 dB；接 GND = 15 dB，接 VIN = 3 dB |
 
-喇叭接模块 `+` / `-`（BTL 输出，不能把任一端接地）。固件把 16 kHz 单声道 PCM 复制到左右声道
-（`Channels::STEREO`）经 `esp_hal::i2s` + DMA 双缓冲送出；每块 1600 点（0.1 s），两块轮换。
+喇叭接模块 `+` / `-`（BTL 输出，不能把任一端接地）。播放阶段把 16 kHz 单声道 PCM 复制到左右声道
+（`Channels::STEREO`）写进 16 KB 环形 DMA（16×1 KB? 实际 8 个 2 KB 描述符首尾相接），只 `tx.write`
+一次启动，避免换块重置 I2S 带来的咔声。
 
 ## 构建与运行
 
@@ -58,7 +62,7 @@ cargo run --release      # 构建 + 烧录 + RTT 日志
 ```
 
 `--release` 必须：`ltvox` 包在根 `Cargo.toml` 里单独提高到 `opt-level = 3`，debug 构建合成分辨率
-与速度都不可用；且 `HEAP_SIZE = 384 KB`（引擎约 130 KB、计划缓冲 24 KB、ecsui 帧缓冲/控件树
+与速度都不可用；且 `HEAP_SIZE = 384 KB`（引擎约 130 KB、计划缓冲 8 KB、ecsui 帧缓冲/控件树
 约 208 KB，实测空闲约 19–24 KB）。RTT 日志走 `defmt`，不是串口。
 
 启动日志类似：
@@ -71,9 +75,9 @@ cargo run --release      # 构建 + 烧录 + RTT 日志
 [INFO ] preset 0 done ok=true samples=175400 elapsed_ms=23515 heap_free=24048
 ```
 
-**性能提示**：纯 Rust 标量版没带上游 C3 的 P16 打包乘加汇编与 wide 批量推理，ESP32-C6 上实测
-对话（约 10.96 s 音频）合成约 23.5 s（RTF≈2.1），所以连续播放时每 0.1 s DMA 块之间会有静音
-空档；功能（文本→PCM、I2S 输出、界面切页）可用，要实时播放需要继续优化核对/推理内核。
+**性能提示**：当前纯 Rust 标量版给声码器的仿射层加了 8 帧批处理（复用权重），实测对话
+（10.96 s 音频）板端推理约 20 s（含 flash 写入与推理动画约 26 s），所以采用「先完整推理、再播放」
+流程；播放本身连续无卡顿。要缩短等待需移植上游 C3 的 P16 双行打包内积与 wide 批量推理。
 
 ## 实现要点
 
@@ -88,5 +92,9 @@ cargo run --release      # 构建 + 烧录 + RTT 日志
   等播完，最后把 `done` 置上。
 - **触摸**：`src/touch.rs` 为 template 的副本（`cst816t` 轮询、关自动休眠/自动复位）。
   屏驱动 `src/display.rs`、Surface `src/surface.rs` 也均来自 template，改 template 要同步。
-- **DMA 双缓冲**：`src/audio.rs` 在等前一块 DMA 播完的同时把下一块合成进另一块缓冲；帧回调里
-  不能阻塞在 UI 上，因此播放期间界面冻结，播完再响应 `BACK`。
+- **flash 缓存**：`src/store.rs` 把推理产出的 PCM 按 IMA ADPCM（4 bit/样本）写到 flash 偏移
+  `0xC00000` 的原始区（16 MB flash 末尾 4 MB 避开 app 镜像），按 4 KB 扇区边攒边擦写；播放时用
+  `FlashStorage::read_nor` 流式读回解码，只需记采样点数，不再占大块 RAM。
+- **环形 DMA**：`src/audio.rs` 用一个 16 KB 自描述符环（8 个 2 KB 描述符首尾相接）承载播放，主循环
+  按播放进度半环预写、播完总采样后把已播槽填零再停；播放期间每 8 ms 处理触摸/动画，`BACK` 可取消。
+- **动画**：不走 ecsui 控件，由 `src/anim.rs` 直接写屏（省实体与堆）：推理画 6 列×3 行 7 px 圆点，激活波按列逐层传递并带拖尾（60 ms 一步）；播放画宽 4、间隔 4 的细均衡器柱横向铺满并向上跳动（80 ms 一步）；切换阶段前擦掉动画区，推理阶段由 `Writer::push` 的 emit 回调节流重绘。

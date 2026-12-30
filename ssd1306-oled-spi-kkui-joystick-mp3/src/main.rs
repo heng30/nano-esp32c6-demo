@@ -27,7 +27,7 @@ use esp_hal::{
     analog::adc::{Adc, AdcConfig, Attenuation},
     clock::CpuClock,
     delay::Delay,
-    dma_tx_buffer,
+    dma_tx_stream_buffer,
     gpio::{Input, InputConfig, Level, Output, OutputConfig, Pull},
     i2s::master::I2s,
     rng::Rng,
@@ -146,8 +146,7 @@ async fn main(_spawner: Spawner) -> ! {
         .with_ws(peripherals.GPIO5)
         .with_dout(peripherals.GPIO6)
         .build();
-    let playing = dma_tx_buffer!(player::CHUNK).expect("dma tx buffer allocation failed");
-    let spare = dma_tx_buffer!(player::CHUNK).expect("dma tx buffer allocation failed");
+    let audio = dma_tx_stream_buffer!(player::RING, player::DESC);
 
     let mut usb = UsbSerialJtag::new(peripherals.USB_DEVICE).into_async();
 
@@ -158,7 +157,7 @@ async fn main(_spawner: Spawner) -> ! {
 
     join3(
         ui_loop(display, joystick),
-        player::run(tx, playing, spare, seed),
+        player::run(tx, audio, seed),
         link::serve(&mut usb),
     )
     .await;
